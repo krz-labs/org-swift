@@ -51,11 +51,11 @@ private enum Expectation {
 private let expectations: [String: Expectation] = [
     "table": .matches,
     "blocks": .diverges("example blocks wrap in <pre><code>; orgo uses bare <pre>"),
-    "core": .diverges("bare URLs are not autolinked"),
+    "core": .matches,
     "elements": .diverges("unknown #+KEYWORD lines (e.g. #+FILETAGS) leak as paragraph text"),
     "footnote": .matches,
     "headings": .matches,
-    "images": .diverges("[[file:…]] image links and #+CAPTION figures are not supported"),
+    "images": .matches,
     "lists": .diverges("list nesting deeper than one level is not represented"),
     "minimal": .matches,
     "outofscope": .diverges("out-of-scope constructs; #+INCLUDE and drawers leak — orgo may differ here too"),

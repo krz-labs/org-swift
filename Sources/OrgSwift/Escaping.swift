@@ -43,14 +43,20 @@ private func sanitizeReadmeURLString(
         return escapeHTMLAttribute(trimmedURL)
     }
 
-    guard let components = URLComponents(string: trimmedURL),
-          let scheme = components.scheme?.lowercased(),
-          allowedSchemes.contains(scheme),
-          let sanitizedURL = components.url?.absoluteString else {
-        return nil
+    if let scheme = URLComponents(string: trimmedURL)?.scheme?.lowercased() {
+        guard allowedSchemes.contains(scheme),
+              let sanitizedURL = URLComponents(string: trimmedURL)?.url?.absoluteString else {
+            return nil
+        }
+        return escapeHTMLAttribute(sanitizedURL)
     }
 
-    return escapeHTMLAttribute(sanitizedURL)
+    // No scheme → a relative reference (`diagram.png`, `docs/x`). It cannot carry a
+    // `javascript:`/`data:` payload, so it is safe to keep as-is; apps that supply a
+    // resolver turn these into absolute URLs before they reach here. Reject only the
+    // protocol-relative `//host` form, which points off-origin.
+    guard !trimmedURL.hasPrefix("//") else { return nil }
+    return escapeHTMLAttribute(trimmedURL)
 }
 
 // MARK: - Regex Helpers

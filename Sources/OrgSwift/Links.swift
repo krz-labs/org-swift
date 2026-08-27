@@ -63,12 +63,19 @@ private func parseOrgLink(
     return nil
 }
 
+/// Strip org's `file:` link prefix. `[[file:diagram.png]]` targets a local path the same
+/// way `[[diagram.png]]` does; the scheme is org bookkeeping, not part of the URL.
+func normalizeOrgLinkTarget(_ target: String) -> String {
+    target.hasPrefix("file:") ? String(target.dropFirst(5)) : target
+}
+
 private func renderOrgLink(
-    destination: String,
+    destination rawDestination: String,
     label: String?,
     imageURLResolver: ((String) -> String?)? = nil,
     linkURLResolver: ((String) -> String?)? = nil
 ) -> String {
+    let destination = normalizeOrgLinkTarget(rawDestination)
     if let label, label.hasPrefix("[["), label.hasSuffix("]]") {
         let source = String(label.dropFirst(2).dropLast(2))
         if let imageHTML = makeOrgImageHTML(source: source, alt: nil, imageURLResolver: imageURLResolver) {
@@ -80,9 +87,12 @@ private func renderOrgLink(
         }
     }
 
-    if let imageHTML = makeOrgImageHTML(
+    // A bare `[[image]]` with no description is an inline image. `[[image][text]]` is a
+    // link whose text happens to point at an image — org renders it as a link, not an
+    // image, so only take the image path when there is no description.
+    if label == nil, let imageHTML = makeOrgImageHTML(
         source: destination,
-        alt: label,
+        alt: nil,
         imageURLResolver: imageURLResolver
     ) {
         return imageHTML
@@ -100,10 +110,11 @@ private func renderOrgLink(
 }
 
 func makeOrgImageHTML(
-    source: String,
+    source rawSource: String,
     alt: String?,
     imageURLResolver: ((String) -> String?)?
 ) -> String? {
+    let source = normalizeOrgLinkTarget(rawSource)
     guard isRenderableImageSource(source) else { return nil }
     let resolvedSource = imageURLResolver?(source) ?? source
     guard let sanitizedSource = sanitizedReadmeImageURLString(resolvedSource) else { return nil }
@@ -115,6 +126,84 @@ private func isRenderableImageSource(_ source: String) -> Bool {
     let lowercased = source.lowercased()
     return [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".heic"]
         .contains(where: { lowercased.hasSuffix($0) })
+}
+
+/// If a whole line is just an image link with no description (`[[file:x.png]]`), return its
+/// path (with `file:` stripped). A link carrying a description is not a standalone image.
+func standaloneOrgImage(in line: String) -> String? {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    guard trimmed.hasPrefix("[[") && trimmed.hasSuffix("]]") else { return nil }
+    let inner = String(trimmed.dropFirst(2).dropLast(2))
+    guard !inner.contains("][") else { return nil }
+    let path = normalizeOrgLinkTarget(inner)
+    guard isRenderableImageSource(path) else { return nil }
+    return path
+}
+
+/// Build the `<img>` for a figure or bare image. `alt` comes from the caption (markup
+/// stripped) when present, else from an `:alt` in `#+ATTR_HTML`, else empty; the remaining
+/// `#+ATTR_HTML` pairs become attributes.
+func makeFigureImageHTML(
+    path: String,
+    caption: String?,
+    attrHtml: String?,
+    imageURLResolver: ((String) -> String?)?
+) -> String {
+    let resolved = imageURLResolver?(path) ?? path
+    let src = sanitizedReadmeImageURLString(resolved) ?? escapeHTMLAttribute(path)
+    let attrs = attrHtml.map(parseAttrHtml) ?? []
+
+    let alt: String
+    if let caption {
+        alt = stripOrgEmphasis(caption)
+    } else if let attrAlt = attrs.first(where: { $0.key == "alt" })?.value {
+        alt = attrAlt
+    } else {
+        alt = ""
+    }
+
+    var html = #"<img src="\#(src)" alt="\#(escapeHTMLAttribute(alt))""#
+    for (key, value) in attrs where key != "alt" {
+        html += " \(escapeHTMLAttribute(key))=\"\(escapeHTMLAttribute(value))\""
+    }
+    html += ">"
+    return html
+}
+
+/// Parse `#+ATTR_HTML` `:key value` pairs, honoring quoted values (`:alt "a cat, sitting"`).
+private func parseAttrHtml(_ value: String) -> [(key: String, value: String)] {
+    guard let regex = try? NSRegularExpression(pattern: #":([A-Za-z_][A-Za-z0-9_-]*)\s+("[^"]*"|\S+)"#) else {
+        return []
+    }
+    let ns = value as NSString
+    var result: [(String, String)] = []
+    for m in regex.matches(in: value, range: NSRange(location: 0, length: ns.length)) {
+        let key = ns.substring(with: m.range(at: 1)).lowercased()
+        var v = ns.substring(with: m.range(at: 2))
+        if v.count >= 2, v.hasPrefix("\""), v.hasSuffix("\"") {
+            v = String(v.dropFirst().dropLast())
+        }
+        result.append((key, v))
+    }
+    return result
+}
+
+/// Strip paired org emphasis markers for plain-text uses like an image `alt`.
+private func stripOrgEmphasis(_ s: String) -> String {
+    guard let regex = try? NSRegularExpression(pattern: #"(?<!\S)([/*_+=~])(.+?)\1(?=\s|$|[.,;:!?])"#) else {
+        return s
+    }
+    var result = s
+    for _ in 0..<3 {
+        let ns = result as NSString
+        let matches = regex.matches(in: result, range: NSRange(location: 0, length: ns.length))
+        if matches.isEmpty { break }
+        for m in matches.reversed() {
+            let inner = ns.substring(with: m.range(at: 2))
+            result = (result as NSString).replacingCharacters(in: m.range, with: inner)
+        }
+    }
+    return result
 }
 
 // MARK: - Relative link/image resolution

@@ -75,6 +75,24 @@ func processOrgInline(
         }
     }
 
+    // Bare URLs in running text become links. Bracketed `[[…]]` links are already
+    // protected above, so this only sees truly bare URLs; trailing sentence punctuation is
+    // left outside the link.
+    result = protectMatches(
+        in: result,
+        pattern: #"https?://[^\s<>()\[\]]+"#,
+        protectedFragments: &protectedFragments
+    ) { match, nsText in
+        var url = nsText.substring(with: match.range)
+        var trailing = ""
+        while let last = url.last, ".,;:!?".contains(last) {
+            trailing = String(last) + trailing
+            url.removeLast()
+        }
+        guard let safe = sanitizedReadmeLinkURLString(url) else { return url + trailing }
+        return #"<a href="\#(safe)">\#(url)</a>"# + trailing
+    }
+
     result = protectMatches(
         in: result,
         pattern: #"(?<!\S)~(.+?)~(?=\s|$|[.,;:!?])|(?<!\S)=(.+?)=(?=\s|$|[.,;:!?])"#,

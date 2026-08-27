@@ -286,4 +286,77 @@ struct OrgRendererTests {
         #expect(html.contains("<h1>Just a heading</h1>"))
         #expect(!html.contains("class=\"tag\""))
     }
+
+    @Test
+    func bareUrlBecomesLink() {
+        let html = render("See https://example.com now.")
+        #expect(html.contains(#"<a href="https://example.com">https://example.com</a>"#))
+        // Trailing sentence punctuation stays outside the link.
+        let end = render("End at https://example.com.")
+        #expect(end.contains(#"<a href="https://example.com">https://example.com</a>."#))
+    }
+
+    @Test
+    func taskCheckboxesRenderAsCode() {
+        let html = render("""
+        - [ ] todo
+        - [X] done
+        - [-] partial
+        """)
+        #expect(html.contains("<code>[&nbsp;]</code> todo"))
+        #expect(html.contains("<code>[X]</code> done"))
+        #expect(html.contains("<code>[-]</code> partial"))
+        #expect(!html.contains("<input"))
+    }
+
+    @Test
+    func bareFileImageIsImgInParagraph() {
+        let html = render("[[file:diagram.png]]")
+        #expect(html.contains(#"<p><img src="diagram.png" alt=""></p>"#))
+    }
+
+    @Test
+    func describedFileImageIsALink() {
+        // A description turns an image target into a link, not an inline image.
+        let html = render("[[file:diagram.png][the diagram]]")
+        #expect(html.contains(#"<a href="diagram.png">the diagram</a>"#))
+        #expect(!html.contains("<img"))
+    }
+
+    @Test
+    func captionPromotesImageToFigure() {
+        let html = render("""
+        #+CAPTION: A /stylised/ chart
+        [[file:chart.png]]
+        """)
+        #expect(html.contains("<figure><img src=\"chart.png\""))
+        #expect(html.contains(#"<figcaption><span class="figure-number">Figure 1: </span>A <em>stylised</em> chart</figcaption>"#))
+        // alt is the caption with markup stripped.
+        #expect(html.contains(#"alt="A stylised chart""#))
+    }
+
+    @Test
+    func attrHtmlPromotesImageToFigureWithoutCaption() {
+        let html = render("""
+        #+ATTR_HTML: :alt "a cat, sitting" :loading lazy
+        [[file:cat.jpg]]
+        """)
+        #expect(html.contains("<figure><img src=\"cat.jpg\""))
+        #expect(html.contains(#"alt="a cat, sitting""#))
+        #expect(html.contains(#"loading="lazy""#))
+        #expect(!html.contains("<figcaption"))
+    }
+
+    @Test
+    func figuresNumberSequentially() {
+        let html = render("""
+        #+CAPTION: First
+        [[file:a.png]]
+
+        #+CAPTION: Second
+        [[file:b.png]]
+        """)
+        #expect(html.contains("Figure 1: </span>First"))
+        #expect(html.contains("Figure 2: </span>Second"))
+    }
 }

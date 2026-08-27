@@ -136,11 +136,14 @@ func renderTaskListItem(
     let prefix = String(trimmed.prefix(4))
     let remainder = String(trimmed.dropFirst(4)).trimmingCharacters(in: .whitespaces)
 
+    // Rendered as org's HTML exporter does: the bracket state in a <code>, not an <input>.
     switch prefix {
     case "[ ] ":
-        return #"<span class="task-list-item"><input type="checkbox" disabled> \#(inlineRenderer(remainder))</span>"#
+        return #"<code>[&nbsp;]</code> \#(inlineRenderer(remainder))"#
     case "[x] ", "[X] ":
-        return #"<span class="task-list-item"><input type="checkbox" checked disabled> \#(inlineRenderer(remainder))</span>"#
+        return #"<code>[X]</code> \#(inlineRenderer(remainder))"#
+    case "[-] ":
+        return #"<code>[-]</code> \#(inlineRenderer(remainder))"#
     default:
         return inlineRenderer(text)
     }

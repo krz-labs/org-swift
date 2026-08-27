@@ -174,8 +174,10 @@ func orgToHTML(
     var verseLines: [String] = []
     var pendingBlockName: String?
     var pendingBlockCaption: String?
+    var pendingAttrHtml: String?
     var activeBlockCaption: String?
     var isWrappingBlockFigure = false
+    var figureNumber = 0
     let footnotes = FootnoteCollector()
 
     func beginPendingBlockWrapperIfNeeded() {
@@ -382,11 +384,45 @@ func orgToHTML(
             case "name":
                 pendingBlockName = directive.value
                 continue
+            case "attr_html":
+                pendingAttrHtml = directive.value
+                continue
             case "options", "property":
                 continue
             default:
                 break
             }
+        }
+
+        // A standalone image link on its own line. An affiliated #+CAPTION or #+ATTR_HTML
+        // promotes it to a <figure>; otherwise it is a plain <p><img>. A link *with* a
+        // description ([[file:x][label]]) is an ordinary link and falls through to the
+        // paragraph path instead.
+        if let imagePath = standaloneOrgImage(in: trimmed) {
+            closeQuoteBlock()
+            flushBlockState()
+            let img = makeFigureImageHTML(
+                path: imagePath,
+                caption: pendingBlockCaption,
+                attrHtml: pendingAttrHtml,
+                imageURLResolver: imageURLResolver
+            )
+            if pendingBlockCaption != nil || pendingAttrHtml != nil {
+                html += "<figure>" + img
+                if let caption = pendingBlockCaption {
+                    figureNumber += 1
+                    html += #"<figcaption><span class="figure-number">Figure \#(figureNumber): </span>"#
+                        + processOrgInline(caption, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
+                        + "</figcaption>"
+                }
+                html += "</figure>\n"
+            } else {
+                html += "<p>" + img + "</p>\n"
+            }
+            pendingBlockCaption = nil
+            pendingBlockName = nil
+            pendingAttrHtml = nil
+            continue
         }
 
         if trimmed.lowercased().hasPrefix("#+begin_src") {
@@ -550,9 +586,10 @@ func orgToHTML(
         }
 
         // Regular text
-        if pendingBlockName != nil || pendingBlockCaption != nil {
+        if pendingBlockName != nil || pendingBlockCaption != nil || pendingAttrHtml != nil {
             pendingBlockName = nil
             pendingBlockCaption = nil
+            pendingAttrHtml = nil
         }
         paragraph.append(line)
     }

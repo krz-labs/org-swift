@@ -5,18 +5,16 @@ goldens come from orgo (validated against Emacs `ox-html`). The renderer is run 
 orgo-compatible mode — `OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)` —
 so that only real rendering differences remain.
 
-Of the 12 corpus cases, **5 match orgo exactly (`table`, `timestamps`, `footnote`,
-`minimal`, `headings`)** and 7 diverge. Each divergence below is a missing capability,
-recorded in the `expectations` map in `Tests/OrgSwiftTests/ConformanceTests.swift`. When one
-is closed, its case flips to matching and the test fails until it is moved to `.matches` —
-that is how this list stays honest.
+Of the 12 corpus cases, **7 match orgo exactly (`table`, `timestamps`, `footnote`,
+`minimal`, `headings`, `core`, `images`)** and 5 diverge. Each divergence below is a missing
+capability, recorded in the `expectations` map in
+`Tests/OrgSwiftTests/ConformanceTests.swift`. When one is closed, its case flips to matching
+and the test fails until it is moved to `.matches` — that is how this list stays honest.
 
 This is the backlog the shared package exists to work through. Roughly in value order:
 
 | Case | Missing capability |
 |---|---|
-| `images` | `[[file:…]]` image links are not recognized; `#+CAPTION:` figures are not built. |
-| `core` | Bare URLs in running text are not autolinked. |
 | `elements` | Unknown `#+KEYWORD:` lines (e.g. `#+FILETAGS:`) leak into the body as paragraph text. |
 | `lists` | List nesting deeper than one level is flattened. |
 | `tblfm` | `^` superscript is not rendered (e.g. `N^2` in a table cell). |
@@ -48,3 +46,13 @@ they are presentation policy, not parser capability:
   title and rendered as `<span class="tag">`. TODO/DONE keywords and priority cookies are
   still emitted as plain title text (orgo wraps them in styled spans); that is a separate,
   cosmetic difference the skeleton does not distinguish.
+- **`core`** — bare `http(s)://` URLs in running text are autolinked (trailing sentence
+  punctuation left outside the link), and task checkboxes render as `<code>[ ]</code>` /
+  `<code>[X]</code>` / `<code>[-]</code>` the way org's HTML exporter emits them, rather
+  than as `<input type="checkbox">`.
+- **`images`** — `[[file:…]]` links have the `file:` prefix stripped and relative image
+  `src`/link `href` are allowed (a scheme-less path cannot carry a `javascript:` payload).
+  A standalone image line becomes `<p><img></p>`; an affiliated `#+CAPTION`/`#+ATTR_HTML`
+  promotes it to a `<figure>`, with a numbered `<figcaption>` when a caption is present.
+  `#+ATTR_HTML` `:key value` pairs (quoted values honored) become `<img>` attributes, and
+  a described image link (`[[file:x.png][text]]`) renders as a link, not an inline image.

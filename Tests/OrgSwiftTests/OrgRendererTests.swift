@@ -254,4 +254,36 @@ struct OrgRendererTests {
         #expect(html.contains(#"<li id="fn-1">defined inline "#))
         #expect(!html.contains("<li id=\"fn-1\"><p>defined inline"))
     }
+
+    @Test
+    func propertyDrawerIsDropped() {
+        let html = render("""
+        * Heading
+        :PROPERTIES:
+        :CUSTOM_ID: first
+        :OWNER: nobody
+        :END:
+
+        Body text.
+        """)
+        #expect(!html.contains("org-properties"))
+        #expect(!html.contains("<dl"))
+        #expect(!html.contains("CUSTOM_ID"))
+        #expect(!html.contains("nobody"))
+        #expect(html.contains("<h1>Heading</h1>"))
+        #expect(html.contains("<p>Body text.</p>"))
+    }
+
+    @Test
+    func headingTagsRenderAsSpans() {
+        let html = render("* Write the parser :work:rust:")
+        #expect(html.contains(#"<h1>Write the parser <span class="tag">work</span> <span class="tag">rust</span></h1>"#))
+    }
+
+    @Test
+    func headingWithoutTagsIsUnchanged() {
+        let html = render("* Just a heading")
+        #expect(html.contains("<h1>Just a heading</h1>"))
+        #expect(!html.contains("class=\"tag\""))
+    }
 }

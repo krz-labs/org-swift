@@ -9,9 +9,9 @@ shared across apps.
 
 ## Supported syntax
 
-Headings, paragraphs, ordered/unordered lists (with nesting, wrapped lines, and
-`[ ]`/`[x]` task checkboxes), tables (with `:---:` alignment), `#+begin_src` /
-`example` / `quote` / `center` / `verse` blocks, property drawers,
+Headings (with trailing `:tags:`), paragraphs, ordered/unordered lists (with
+nesting, wrapped lines, and `[ ]`/`[x]` task checkboxes), tables (with `:---:`
+alignment), `#+begin_src` / `example` / `quote` / `center` / `verse` blocks,
 `#+TITLE`/`#+AUTHOR`/`#+DATE` metadata, `#+CAPTION`/`#+NAME` figures, org links
 and linked images (`[[dest][label]]`), horizontal rules, comments, timestamps
 (`<2024-01-15 Mon>`, inactive, times, and ranges → `<time>`), footnotes

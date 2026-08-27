@@ -5,18 +5,16 @@ goldens come from orgo (validated against Emacs `ox-html`). The renderer is run 
 orgo-compatible mode — `OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)` —
 so that only real rendering differences remain.
 
-Of the 12 corpus cases, **3 match orgo exactly (`table`, `timestamps`, `footnote`)** and 9
-diverge. Each divergence below is a missing capability, recorded in the `expectations` map
-in `Tests/OrgSwiftTests/ConformanceTests.swift`. When one is closed, its case flips to
-matching and the test fails until it is moved to `.matches` — that is how this list stays
-honest.
+Of the 12 corpus cases, **5 match orgo exactly (`table`, `timestamps`, `footnote`,
+`minimal`, `headings`)** and 7 diverge. Each divergence below is a missing capability,
+recorded in the `expectations` map in `Tests/OrgSwiftTests/ConformanceTests.swift`. When one
+is closed, its case flips to matching and the test fails until it is moved to `.matches` —
+that is how this list stays honest.
 
 This is the backlog the shared package exists to work through. Roughly in value order:
 
 | Case | Missing capability |
 |---|---|
-| `headings` | Heading `:tags:` are not stripped/rendered; property drawers render as a visible `<dl>`. |
-| `minimal` | Property drawers (`:PROPERTIES:` … `:END:`) render as a visible `<dl>` instead of being dropped. |
 | `images` | `[[file:…]]` image links are not recognized; `#+CAPTION:` figures are not built. |
 | `core` | Bare URLs in running text are not autolinked. |
 | `elements` | Unknown `#+KEYWORD:` lines (e.g. `#+FILETAGS:`) leak into the body as paragraph text. |
@@ -45,3 +43,8 @@ they are presentation policy, not parser capability:
   class="footnotes">` at the end, numbered in first-reference order. Footnote references
   are collected from paragraphs and headings; a reference inside a list item or table cell
   is not yet collected (it degrades to literal text).
+- **`minimal` / `headings`** — property drawers (`:PROPERTIES:` … `:END:`) are dropped
+  rather than rendered as a `<dl>`, and heading trailing `:tag1:tag2:` are split off the
+  title and rendered as `<span class="tag">`. TODO/DONE keywords and priority cookies are
+  still emitted as plain title text (orgo wraps them in styled spans); that is a separate,
+  cosmetic difference the skeleton does not distinguish.

@@ -113,6 +113,17 @@ public enum OrgRenderer {
 
 // MARK: - Org-mode to HTML
 
+/// Split an org heading's trailing `:tag1:tag2:` off its title. Tags are the final
+/// whitespace-separated run of colon-delimited words; a heading without them returns its
+/// text unchanged and no tags.
+func splitHeadingTags(_ heading: String) -> (title: String, tags: [String]) {
+    guard let match = heading.firstMatch(of: /^(.*?)\s+(:(?:[A-Za-z0-9_@#%]+:)+)$/) else {
+        return (heading, [])
+    }
+    let tags = String(match.2).split(separator: ":").map(String.init).filter { !$0.isEmpty }
+    return (String(match.1).trimmingCharacters(in: .whitespaces), tags)
+}
+
 func orgToHTML(
     _ text: String,
     highlighter: CodeHighlighter,
@@ -232,13 +243,10 @@ func orgToHTML(
     }
 
     func flushPropertyDrawer() {
-        guard !propertyRows.isEmpty else { return }
-        html += "<dl class=\"org-properties\">\n"
-        for (key, value) in propertyRows {
-            html += "<dt>" + escapeHTML(key) + "</dt>"
-            html += "<dd>" + processOrgInline(value, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver) + "</dd>\n"
-        }
-        html += "</dl>\n"
+        // Property drawers are heading metadata, not body content. org's HTML exporter
+        // drops them (CUSTOM_ID becomes the heading's anchor); we drop them too rather
+        // than render a stray <dl>. The lines were still consumed above, so they never
+        // fall through to become a paragraph.
         propertyRows = []
     }
 
@@ -490,7 +498,11 @@ func orgToHTML(
             closeQuoteBlock()
             flushBlockState()
             let level = min(6, max(1, match.1.count + headingLevelOffset))
-            let content = processOrgInline(String(match.2), imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver, footnotes: footnotes)
+            let (titleText, tags) = splitHeadingTags(String(match.2))
+            var content = processOrgInline(titleText, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver, footnotes: footnotes)
+            if !tags.isEmpty {
+                content += " " + tags.map { #"<span class="tag">\#(escapeHTML($0))</span>"# }.joined(separator: " ")
+            }
             html += "<h\(level)>" + content + "</h\(level)>\n"
             continue
         }

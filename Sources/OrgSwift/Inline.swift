@@ -3,7 +3,8 @@ import Foundation
 func processOrgInline(
     _ text: String,
     imageURLResolver: ((String) -> String?)? = nil,
-    linkURLResolver: ((String) -> String?)? = nil
+    linkURLResolver: ((String) -> String?)? = nil,
+    footnotes: FootnoteCollector? = nil
 ) -> String {
     var result = escapeHTML(text)
     var protectedFragments: [String: String] = [:]
@@ -35,6 +36,45 @@ func processOrgInline(
         imageURLResolver: imageURLResolver,
         linkURLResolver: linkURLResolver
     )
+
+    result = protectTimestamps(in: result, protectedFragments: &protectedFragments)
+
+    if let footnotes {
+        // Assign footnote numbers in textual (forward) order first. The protect passes
+        // below replace right-to-left, so registering there would number references
+        // backwards and reverse the definitions section; this pre-scan fixes the order,
+        // and the passes then just look up the already-assigned number.
+        if let scan = try? NSRegularExpression(pattern: #"\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]"#) {
+            let ns = result as NSString
+            for m in scan.matches(in: result, range: NSRange(location: 0, length: ns.length)) {
+                let label = ns.substring(with: m.range(at: 1))
+                let textRange = m.range(at: 2)
+                let inline = textRange.location == NSNotFound ? nil : ns.substring(with: textRange)
+                _ = footnotes.reference(label: label, inline: inline)
+            }
+        }
+        // Inline footnote `[fn:label:text]` first (more specific), then a plain reference.
+        result = protectMatches(
+            in: result,
+            pattern: #"\[fn:([A-Za-z0-9_-]+):([^\]]*)\]"#,
+            protectedFragments: &protectedFragments
+        ) { match, nsText in
+            let label = nsText.substring(with: match.range(at: 1))
+            let inline = nsText.substring(with: match.range(at: 2))
+            let n = footnotes.reference(label: label, inline: inline)
+            return ##"<sup class="footnote-ref"><a id="fnr-\##(n)" href="#fn-\##(n)">\##(n)</a></sup>"##
+        }
+        result = protectMatches(
+            in: result,
+            pattern: #"\[fn:([A-Za-z0-9_-]+)\]"#,
+            protectedFragments: &protectedFragments
+        ) { match, nsText in
+            let label = nsText.substring(with: match.range(at: 1))
+            let n = footnotes.reference(label: label, inline: nil)
+            return ##"<sup class="footnote-ref"><a id="fnr-\##(n)" href="#fn-\##(n)">\##(n)</a></sup>"##
+        }
+    }
+
     result = protectMatches(
         in: result,
         pattern: #"(?<!\S)~(.+?)~(?=\s|$|[.,;:!?])|(?<!\S)=(.+?)=(?=\s|$|[.,;:!?])"#,

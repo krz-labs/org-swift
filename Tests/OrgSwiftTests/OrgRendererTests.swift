@@ -191,4 +191,67 @@ struct OrgRendererTests {
         #expect(deep.contains("<h6>Deep</h6>"))
         #expect(!deep.contains("<h7"))
     }
+
+    @Test
+    func timestampActiveAndInactive() {
+        let html = render("An active <2024-01-15 Mon> and inactive [2024-01-15 Mon].")
+        #expect(html.contains(#"<time class="timestamp" datetime="2024-01-15">2024-01-15</time>"#))
+        #expect(html.contains(#"<time class="timestamp inactive" datetime="2024-01-15">2024-01-15</time>"#))
+    }
+
+    @Test
+    func timestampWithTimeAndRanges() {
+        #expect(render("At <2024-01-15 Mon 10:30>.").contains(
+            #"<time class="timestamp" datetime="2024-01-15T10:30">2024-01-15 10:30</time>"#))
+
+        let sameDay = render("Range <2024-01-15 Mon 10:00-11:45>.")
+        #expect(sameDay.contains(#"datetime="2024-01-15T10:00">2024-01-15 10:00</time>"#))
+        #expect(sameDay.contains("&#8211;"))
+        #expect(sameDay.contains(#"datetime="2024-01-15T11:45">11:45</time>"#))
+
+        let multiDay = render("Span <2024-01-15 Mon>--<2024-01-20 Sat>.")
+        #expect(multiDay.contains(#"datetime="2024-01-15">2024-01-15</time>"#))
+        #expect(multiDay.contains(#"datetime="2024-01-20">2024-01-20</time>"#))
+        #expect(multiDay.contains("&#8211;"))
+    }
+
+    @Test
+    func timestampRepeaterDroppedAndNonTimestampsLiteral() {
+        #expect(render("Repeats <2024-01-15 Mon +1w>.").contains(
+            #"<time class="timestamp" datetime="2024-01-15">2024-01-15</time>"#))
+        let literal = render("Compare 3 < 4 and [not a stamp].")
+        #expect(!literal.contains("<time"))
+        #expect(literal.contains("[not a stamp]"))
+    }
+
+    @Test
+    func footnoteReferencesAndSection() {
+        let html = render("""
+        A claim.[fn:1] Another.[fn:2]
+
+        [fn:1] First note.
+        [fn:2] Second with /emphasis/.
+        """)
+        // References number in textual order and link to the section.
+        #expect(html.contains(##"<sup class="footnote-ref"><a id="fnr-1" href="#fn-1">1</a></sup>"##))
+        #expect(html.contains(##"<sup class="footnote-ref"><a id="fnr-2" href="#fn-2">2</a></sup>"##))
+        // The section renders once, in order, with the definitions and back-links.
+        #expect(html.contains(#"<section class="footnotes""#))
+        #expect(html.contains(#"<li id="fn-1"><p>First note.</p>"#))
+        #expect(html.contains("Second with <em>emphasis</em>"))
+        #expect(html.contains(##"href="#fnr-2""##))
+        // fn-1 must appear before fn-2 in the section.
+        let firstIndex = html.range(of: #"id="fn-1""#)!.lowerBound
+        let secondIndex = html.range(of: #"id="fn-2""#)!.lowerBound
+        #expect(firstIndex < secondIndex)
+    }
+
+    @Test
+    func inlineFootnoteNotWrappedInParagraph() {
+        let html = render("See here.[fn:x:defined inline]")
+        #expect(html.contains(##"href="#fn-1">1</a>"##))
+        // Inline footnote content sits directly in the <li>, not wrapped in <p>.
+        #expect(html.contains(#"<li id="fn-1">defined inline "#))
+        #expect(!html.contains("<li id=\"fn-1\"><p>defined inline"))
+    }
 }

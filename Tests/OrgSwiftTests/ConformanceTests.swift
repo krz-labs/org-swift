@@ -53,14 +53,14 @@ private let expectations: [String: Expectation] = [
     "blocks": .diverges("example blocks wrap in <pre><code>; orgo uses bare <pre>"),
     "core": .diverges("bare URLs are not autolinked"),
     "elements": .diverges("unknown #+KEYWORD lines (e.g. #+FILETAGS) leak as paragraph text"),
-    "footnote": .diverges("footnote references and definitions are not parsed"),
+    "footnote": .matches,
     "headings": .diverges("heading :tags: are not parsed; property drawers render as <dl>"),
     "images": .diverges("[[file:…]] image links and #+CAPTION figures are not supported"),
     "lists": .diverges("list nesting deeper than one level is not represented"),
     "minimal": .diverges("property drawers render as a visible <dl> instead of being dropped"),
     "outofscope": .diverges("out-of-scope constructs; #+INCLUDE and drawers leak — orgo may differ here too"),
     "tblfm": .diverges("^ superscript is not rendered in table cells"),
-    "timestamps": .diverges("active/inactive timestamps are not parsed"),
+    "timestamps": .matches,
 ]
 
 struct ConformanceTests {

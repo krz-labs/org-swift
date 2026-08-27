@@ -165,6 +165,7 @@ func orgToHTML(
     var pendingBlockCaption: String?
     var activeBlockCaption: String?
     var isWrappingBlockFigure = false
+    let footnotes = FootnoteCollector()
 
     func beginPendingBlockWrapperIfNeeded() {
         guard pendingBlockName != nil || pendingBlockCaption != nil else { return }
@@ -191,7 +192,7 @@ func orgToHTML(
             let normalizedParagraph = paragraph
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .joined(separator: " ")
-            html += "<p>" + processOrgInline(normalizedParagraph, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver) + "</p>\n"
+            html += "<p>" + processOrgInline(normalizedParagraph, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver, footnotes: footnotes) + "</p>\n"
             paragraph = []
         }
     }
@@ -475,12 +476,21 @@ func orgToHTML(
             continue
         }
 
+        // Reference-style footnote definition: [fn:label] text. Collected out of the body
+        // flow and emitted in the footnotes section at the end.
+        if let definition = orgFootnoteDefinition(in: trimmed) {
+            closeQuoteBlock()
+            flushBlockState()
+            footnotes.define(label: definition.label, text: definition.text)
+            continue
+        }
+
         // Org headings: * heading, ** heading, *** heading
         if let match = trimmed.firstMatch(of: /^(\*{1,6})\s+(.+)$/) {
             closeQuoteBlock()
             flushBlockState()
             let level = min(6, max(1, match.1.count + headingLevelOffset))
-            let content = processOrgInline(String(match.2), imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
+            let content = processOrgInline(String(match.2), imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver, footnotes: footnotes)
             html += "<h\(level)>" + content + "</h\(level)>\n"
             continue
         }
@@ -541,6 +551,10 @@ func orgToHTML(
     closeVerseBlock()
     closeQuoteBlock()
     flushBlockState()
+
+    html += footnotes.renderSection { text in
+        processOrgInline(text, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
+    }
 
     return html
 }

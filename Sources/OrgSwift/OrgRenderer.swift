@@ -30,19 +30,32 @@ public struct OrgRenderOptions {
     public var ref: String
     /// Path of the README being rendered, used to resolve paths relative to it.
     public var readmePath: String?
+    /// Emit a leading `<div class="org-metadata">` block for `#+TITLE`/`#+AUTHOR`/`#+DATE`.
+    /// Apps that show a README title want this; orgo treats those keywords as document
+    /// metadata carried by the page template, not body content, so the conformance corpus
+    /// renders with this off.
+    public var metadataHeader: Bool
+    /// Added to every heading's star count before it becomes an `<hN>` level (clamped to
+    /// 1...6). Default 0 renders `*` as `<h1>`. orgo offsets by 1 (`*` → `<h2>`) because the
+    /// document title occupies `<h1>`; set this to 1 to match orgo.
+    public var headingLevelOffset: Int
 
     public init(
         host: String = "git.sr.ht",
         owner: String? = nil,
         repositoryName: String? = nil,
         ref: String = "HEAD",
-        readmePath: String? = nil
+        readmePath: String? = nil,
+        metadataHeader: Bool = true,
+        headingLevelOffset: Int = 0
     ) {
         self.host = host
         self.owner = owner
         self.repositoryName = repositoryName
         self.ref = ref
         self.readmePath = readmePath
+        self.metadataHeader = metadataHeader
+        self.headingLevelOffset = headingLevelOffset
     }
 
     func imageURLResolver() -> ((String) -> String?)? {
@@ -91,7 +104,9 @@ public enum OrgRenderer {
             source,
             highlighter: highlighter,
             imageURLResolver: options.imageURLResolver(),
-            linkURLResolver: options.linkURLResolver()
+            linkURLResolver: options.linkURLResolver(),
+            metadataHeader: options.metadataHeader,
+            headingLevelOffset: options.headingLevelOffset
         )
     }
 }
@@ -102,7 +117,9 @@ func orgToHTML(
     _ text: String,
     highlighter: CodeHighlighter,
     imageURLResolver: ((String) -> String?)? = nil,
-    linkURLResolver: ((String) -> String?)? = nil
+    linkURLResolver: ((String) -> String?)? = nil,
+    metadataHeader: Bool = true,
+    headingLevelOffset: Int = 0
 ) -> String {
     let normalizedText = text
         .replacingOccurrences(of: "\r\n", with: "\n")
@@ -284,7 +301,7 @@ func orgToHTML(
         flushPropertyDrawer()
     }
 
-    if title != nil || author != nil || date != nil {
+    if metadataHeader, title != nil || author != nil || date != nil {
         html += "<div class=\"org-metadata\">\n"
         if let title {
             html += "<h1 class=\"org-title\">" + escapeHTML(title) + "</h1>\n"
@@ -462,7 +479,7 @@ func orgToHTML(
         if let match = trimmed.firstMatch(of: /^(\*{1,6})\s+(.+)$/) {
             closeQuoteBlock()
             flushBlockState()
-            let level = match.1.count
+            let level = min(6, max(1, match.1.count + headingLevelOffset))
             let content = processOrgInline(String(match.2), imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
             html += "<h\(level)>" + content + "</h\(level)>\n"
             continue

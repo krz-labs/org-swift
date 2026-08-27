@@ -50,6 +50,17 @@ let html = OrgRenderer.renderToHTML(
 `./images/badge.svg` then resolves to
 `https://git.sr.ht/~ccleberg/Hutch/blob/HEAD/images/badge.svg`.
 
+### Title and heading level
+
+Two presentation knobs, both defaulting to how Hutch rendered:
+
+- `metadataHeader` (default `true`) — emit a leading `<div class="org-metadata">`
+  with the `#+TITLE`/`#+AUTHOR`/`#+DATE`. Set `false` to drop it (e.g. when the
+  surrounding UI shows the title itself).
+- `headingLevelOffset` (default `0`) — added to each heading's star count, clamped
+  to `1...6`. Default renders `*` as `<h1>`; use `1` to render `*` as `<h2>`,
+  leaving `<h1>` for a document title.
+
 ### Syntax highlighting
 
 Code blocks are highlighted through a protocol so the library carries no
@@ -69,3 +80,13 @@ let html = OrgRenderer.renderToHTML(orgSource, highlighter: MyHighlighter())
 ```
 
 A conformer returning `nil` for a given block gets the same escaped fallback.
+
+## Conformance
+
+OrgSwift is tested against the shared [org-conformance](../org-conformance)
+corpus, whose golden outputs come from `orgo` (itself validated against Emacs
+`ox-html`). `swift test` locates a sibling `../org-conformance` checkout, or set
+`ORG_CONFORMANCE_DIR`. The suite reduces both this renderer's HTML and orgo's to
+a semantic skeleton and compares them; the current pass/divergence state is
+recorded per case, so a closed gap or a regression both surface as a failing
+test. See [GAPS.md](GAPS.md) for the outstanding backlog.

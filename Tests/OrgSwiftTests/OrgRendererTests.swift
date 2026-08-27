@@ -161,4 +161,34 @@ struct OrgRendererTests {
         #expect(html.contains("text-align: center;"))
         #expect(html.contains("text-align: right;"))
     }
+
+    @Test
+    func metadataHeaderShownByDefault() {
+        let html = render("#+TITLE: My Doc\n\nBody.")
+        #expect(html.contains("<h1 class=\"org-title\">My Doc</h1>"))
+    }
+
+    @Test
+    func metadataHeaderSuppressed() {
+        let html = render("#+TITLE: My Doc\n\nBody.", options: OrgRenderOptions(metadataHeader: false))
+        #expect(!html.contains("org-title"))
+        #expect(!html.contains("My Doc"))
+        #expect(html.contains("<p>Body.</p>"))
+    }
+
+    @Test
+    func headingLevelOffsetShiftsAndClamps() {
+        let base = render("* Top\n\n** Sub")
+        #expect(base.contains("<h1>Top</h1>"))
+        #expect(base.contains("<h2>Sub</h2>"))
+
+        let shifted = render("* Top\n\n** Sub", options: OrgRenderOptions(headingLevelOffset: 1))
+        #expect(shifted.contains("<h2>Top</h2>"))
+        #expect(shifted.contains("<h3>Sub</h3>"))
+
+        // A six-star heading with a +1 offset clamps to h6, never h7.
+        let deep = render("****** Deep", options: OrgRenderOptions(headingLevelOffset: 1))
+        #expect(deep.contains("<h6>Deep</h6>"))
+        #expect(!deep.contains("<h7"))
+    }
 }

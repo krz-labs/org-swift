@@ -13,9 +13,11 @@ Headings, paragraphs, ordered/unordered lists (with nesting, wrapped lines, and
 `[ ]`/`[x]` task checkboxes), tables (with `:---:` alignment), `#+begin_src` /
 `example` / `quote` / `center` / `verse` blocks, property drawers,
 `#+TITLE`/`#+AUTHOR`/`#+DATE` metadata, `#+CAPTION`/`#+NAME` figures, org links
-and linked images (`[[dest][label]]`), horizontal rules, comments, and inline
-markup (`*bold*`, `/italic/`, `~code~`, `=verbatim=`, `+strike+`, `_underline_`,
-email autolinks).
+and linked images (`[[dest][label]]`), horizontal rules, comments, timestamps
+(`<2024-01-15 Mon>`, inactive, times, and ranges → `<time>`), footnotes
+(references, inline, and definitions → a `<section class="footnotes">`), and
+inline markup (`*bold*`, `/italic/`, `~code~`, `=verbatim=`, `+strike+`,
+`_underline_`, email autolinks).
 
 Output is sanitized: only `http`/`https`/`mailto` link schemes and
 `http`/`https` image schemes are allowed; everything else is dropped.

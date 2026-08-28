@@ -477,4 +477,26 @@ struct OrgRendererTests {
         #expect(!html.contains("sample"))
         #expect(html.contains("<p>Body.</p>"))
     }
+
+    @Test
+    func relativeURLsResolveWithConfigurablePathSegments() {
+        // gitbay serves raw bytes at /raw/<ref>/ and the file page at /blob/<ref>/, so an
+        // image resolves against a different segment than a link.
+        let options = OrgRenderOptions(
+            host: "gitbay.org",
+            owner: "krz",
+            repositoryName: "gitbay",
+            ref: "HEAD",
+            readmePath: "README.org",
+            imagePathSegment: "raw",
+            linkPathSegment: "blob"
+        )
+        let html = render("""
+        [[file:docs/logo.png]]
+
+        See [[docs/DESIGN.org][the design]].
+        """, options: options)
+        #expect(html.contains(#"<img src="https://gitbay.org/krz/gitbay/raw/HEAD/docs/logo.png""#))
+        #expect(html.contains(#"<a href="https://gitbay.org/krz/gitbay/blob/HEAD/docs/DESIGN.org">the design</a>"#))
+    }
 }

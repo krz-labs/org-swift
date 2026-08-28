@@ -26,10 +26,17 @@ public struct OrgRenderOptions {
     public var owner: String?
     /// Repository name. Nil disables relative-link resolution.
     public var repositoryName: String?
-    /// Git ref used in the `blob/<ref>` path segment.
+    /// Git ref used in the `<segment>/<ref>` path segment.
     public var ref: String
     /// Path of the README being rendered, used to resolve paths relative to it.
     public var readmePath: String?
+    /// Path segment for a resolved relative *image* URL: `<host>/<owner>/<repo>/<segment>/…`.
+    /// Defaults to `blob`; forges that serve raw bytes on a different route (gitbay uses
+    /// `raw`) set this so an `<img src>` points at the file, not its HTML viewer page.
+    public var imagePathSegment: String
+    /// Path segment for a resolved relative *link* URL. Defaults to `blob` — a link should
+    /// open the file's page, not its raw bytes.
+    public var linkPathSegment: String
     /// Emit a leading `<div class="org-metadata">` block for `#+TITLE`/`#+AUTHOR`/`#+DATE`.
     /// Apps that show a README title want this; orgo treats those keywords as document
     /// metadata carried by the page template, not body content, so the conformance corpus
@@ -47,7 +54,9 @@ public struct OrgRenderOptions {
         ref: String = "HEAD",
         readmePath: String? = nil,
         metadataHeader: Bool = true,
-        headingLevelOffset: Int = 0
+        headingLevelOffset: Int = 0,
+        imagePathSegment: String = "blob",
+        linkPathSegment: String = "blob"
     ) {
         self.host = host
         self.owner = owner
@@ -56,6 +65,8 @@ public struct OrgRenderOptions {
         self.readmePath = readmePath
         self.metadataHeader = metadataHeader
         self.headingLevelOffset = headingLevelOffset
+        self.imagePathSegment = imagePathSegment
+        self.linkPathSegment = linkPathSegment
     }
 
     func imageURLResolver() -> ((String) -> String?)? {
@@ -63,6 +74,7 @@ public struct OrgRenderOptions {
         let host = host
         let ref = ref
         let readmePath = readmePath
+        let segment = imagePathSegment
         return { source in
             resolveRepositoryAssetURL(
                 source,
@@ -70,7 +82,8 @@ public struct OrgRenderOptions {
                 owner: owner,
                 repositoryName: repositoryName,
                 ref: ref,
-                readmePath: readmePath
+                readmePath: readmePath,
+                pathSegment: segment
             )
         }
     }
@@ -80,6 +93,7 @@ public struct OrgRenderOptions {
         let host = host
         let ref = ref
         let readmePath = readmePath
+        let segment = linkPathSegment
         return { source in
             resolveRepositoryLinkURL(
                 source,
@@ -87,7 +101,8 @@ public struct OrgRenderOptions {
                 owner: owner,
                 repositoryName: repositoryName,
                 ref: ref,
-                readmePath: readmePath
+                readmePath: readmePath,
+                pathSegment: segment
             )
         }
     }

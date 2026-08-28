@@ -32,8 +32,13 @@ private func parseOrgLink(
     guard text[start...].hasPrefix("[[") else { return nil }
 
     var index = text.index(start, offsetBy: 2)
-    guard let destinationEnd = text[index...].range(of: "][" )?.lowerBound else {
-        guard let end = text[index...].range(of: "]]")?.lowerBound else { return nil }
+    let descSeparator = text[index...].range(of: "][")?.lowerBound
+    let plainClose = text[index...].range(of: "]]")?.lowerBound
+    // A `][` only starts a description when it comes before this link's closing `]]`;
+    // otherwise it belongs to a later link and this one has no description.
+    guard let destinationEnd = descSeparator,
+          plainClose == nil || destinationEnd < plainClose! else {
+        guard let end = plainClose else { return nil }
         return (start..<text.index(end, offsetBy: 2), String(text[index..<end]), nil)
     }
 
@@ -75,6 +80,15 @@ private func renderOrgLink(
     imageURLResolver: ((String) -> String?)? = nil,
     linkURLResolver: ((String) -> String?)? = nil
 ) -> String {
+    // `id:` links target a heading by its :ID:/:CUSTOM_ID:; org exports them as an
+    // in-page fragment link, with the id itself as the text when there is no description.
+    if rawDestination.hasPrefix("id:") {
+        let id = String(rawDestination.dropFirst(3))
+        let text = label.map {
+            processOrgInline($0, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
+        } ?? escapeHTML(id)
+        return ##"<a href="#\##(escapeHTMLAttribute(id))">\##(text)</a>"##
+    }
     let destination = normalizeOrgLinkTarget(rawDestination)
     if let label, label.hasPrefix("[["), label.hasSuffix("]]") {
         let source = String(label.dropFirst(2).dropLast(2))

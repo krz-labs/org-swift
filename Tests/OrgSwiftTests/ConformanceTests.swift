@@ -50,16 +50,16 @@ private enum Expectation {
 
 private let expectations: [String: Expectation] = [
     "table": .matches,
-    "blocks": .diverges("example blocks wrap in <pre><code>; orgo uses bare <pre>"),
+    "blocks": .matches,
     "core": .matches,
-    "elements": .diverges("unknown #+KEYWORD lines (e.g. #+FILETAGS) leak as paragraph text"),
+    "elements": .matches,
     "footnote": .matches,
     "headings": .matches,
     "images": .matches,
-    "lists": .diverges("list nesting deeper than one level is not represented"),
+    "lists": .matches,
     "minimal": .matches,
     "outofscope": .diverges("out-of-scope constructs; #+INCLUDE and drawers leak — orgo may differ here too"),
-    "tblfm": .diverges("^ superscript is not rendered in table cells"),
+    "tblfm": .matches,
     "timestamps": .matches,
 ]
 

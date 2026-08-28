@@ -5,21 +5,12 @@ goldens come from orgo (validated against Emacs `ox-html`). The renderer is run 
 orgo-compatible mode — `OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)` —
 so that only real rendering differences remain.
 
-Of the 12 corpus cases, **7 match orgo exactly (`table`, `timestamps`, `footnote`,
-`minimal`, `headings`, `core`, `images`)** and 5 diverge. Each divergence below is a missing
-capability, recorded in the `expectations` map in
-`Tests/OrgSwiftTests/ConformanceTests.swift`. When one is closed, its case flips to matching
-and the test fails until it is moved to `.matches` — that is how this list stays honest.
-
-This is the backlog the shared package exists to work through. Roughly in value order:
-
-| Case | Missing capability |
-|---|---|
-| `elements` | Unknown `#+KEYWORD:` lines (e.g. `#+FILETAGS:`) leak into the body as paragraph text. |
-| `lists` | List nesting deeper than one level is flattened. |
-| `tblfm` | `^` superscript is not rendered (e.g. `N^2` in a table cell). |
-| `blocks` | Example blocks wrap in `<pre><code>`; orgo uses a bare `<pre>`. |
-| `outofscope` | Deliberately unsupported constructs. `scope: out` in the corpus — orgo may also differ, so treat this as documentation, not a target. |
+Of the 12 corpus cases, **11 match orgo exactly** — every case except `outofscope`, which is
+`scope: out` in the corpus (deliberately unsupported constructs like `#+INCLUDE`, babel, and
+LaTeX; orgo may also differ there, so it is documentation, not a target). The per-case state
+is recorded in the `expectations` map in `Tests/OrgSwiftTests/ConformanceTests.swift`: a case
+that regresses, or `outofscope` starting to match, fails the test and forces the map to be
+updated — that is how this list stays honest.
 
 Two behaviors were made configurable during extraction rather than left hardcoded, because
 they are presentation policy, not parser capability:
@@ -56,3 +47,15 @@ they are presentation policy, not parser capability:
   promotes it to a `<figure>`, with a numbered `<figcaption>` when a caption is present.
   `#+ATTR_HTML` `:key value` pairs (quoted values honored) become `<img>` attributes, and
   a described image link (`[[file:x.png][text]]`) renders as a link, not an inline image.
+- **`elements`** — any unhandled `#+KEYWORD:` line (`#+FILETAGS`, `#+TBLFM`, …) is consumed
+  as document metadata instead of leaking into the body, and `[[id:target]]` links render
+  as in-page fragment links (`<a href="#target">`).
+- **`lists`** — the list renderer is now recursive: unordered/ordered nesting to any depth,
+  description lists (`term :: definition` → `<dl>`), and multi-paragraph items (an item's
+  paragraphs, separated by blank lines, wrap in `<p>`). A latent link-parser bug that let a
+  no-description link swallow a later link's `][` was fixed in passing.
+- **`tblfm`** — `^` superscript renders (`N^2` → `N<sup>2</sup>`, `x^{group}` supported).
+- **`blocks`** — example blocks are a bare `<pre>`; `#+BEGIN_EXPORT html` passes through
+  verbatim while other export backends are dropped; verse renders as `<p class="verse">`
+  with `<br>`; a `#+BEGIN_<name>` special block becomes `<div class="<name>">` with org
+  content; and a source block inside a quote stays nested in the `<blockquote>`.

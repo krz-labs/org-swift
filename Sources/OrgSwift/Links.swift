@@ -74,6 +74,19 @@ func normalizeOrgLinkTarget(_ target: String) -> String {
     target.hasPrefix("file:") ? String(target.dropFirst(5)) : target
 }
 
+/// If a link *description* is itself an image reference — `[[img]]`, a `file:` image, or an
+/// image URL — return its source, so the image becomes the link's content. A bare relative
+/// string (`img.png`) is a plain text description, not an image.
+private func descriptionImageSource(_ label: String) -> String? {
+    if label.hasPrefix("[["), label.hasSuffix("]]") {
+        return String(label.dropFirst(2).dropLast(2))
+    }
+    if label.hasPrefix("file:") || label.hasPrefix("http://") || label.hasPrefix("https://") {
+        return label
+    }
+    return nil
+}
+
 private func renderOrgLink(
     destination rawDestination: String,
     label: String?,
@@ -90,15 +103,16 @@ private func renderOrgLink(
         return ##"<a href="#\##(escapeHTMLAttribute(id))">\##(text)</a>"##
     }
     let destination = normalizeOrgLinkTarget(rawDestination)
-    if let label, label.hasPrefix("[["), label.hasSuffix("]]") {
-        let source = String(label.dropFirst(2).dropLast(2))
-        if let imageHTML = makeOrgImageHTML(source: source, alt: nil, imageURLResolver: imageURLResolver) {
-            let resolvedDestination = linkURLResolver?(destination) ?? destination
-            guard let sanitizedURL = sanitizedReadmeLinkURLString(resolvedDestination) else {
-                return imageHTML
-            }
-            return #"<a href="\#(sanitizedURL)">\#(imageHTML)</a>"#
+    // A description that is itself an image link (`[[url][file:badge.svg]]`, the common
+    // build-badge form, or the double-bracketed `[[url][[badge.svg]]]`) makes the image the
+    // clickable content of the link. A plain-text description like `img.png` stays text.
+    if let label, let source = descriptionImageSource(label),
+       let imageHTML = makeOrgImageHTML(source: source, alt: nil, imageURLResolver: imageURLResolver) {
+        let resolvedDestination = linkURLResolver?(destination) ?? destination
+        guard let sanitizedURL = sanitizedReadmeLinkURLString(resolvedDestination) else {
+            return imageHTML
         }
+        return #"<a href="\#(sanitizedURL)">\#(imageHTML)</a>"#
     }
 
     // A bare `[[image]]` with no description is an inline image. `[[image][text]]` is a

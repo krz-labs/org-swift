@@ -326,6 +326,22 @@ struct OrgRendererTests {
     }
 
     @Test
+    func imageDescriptionBecomesClickableImage() {
+        // A build-badge: the description is itself an image, so it is the link's content.
+        let badge = render("[[https://example.com/builds][file:https://example.com/badge.svg]]")
+        #expect(badge.contains(#"<a href="https://example.com/builds"><img src="https://example.com/badge.svg" alt=""></a>"#))
+
+        // The double-bracketed form works the same.
+        let bracketed = render("[[https://example.com/builds][[https://example.com/badge.svg]]]")
+        #expect(bracketed.contains(#"<a href="https://example.com/builds"><img"#))
+
+        // A plain-text description that merely looks path-like stays text.
+        let plain = render("[[https://example.com][see diagram.png]]")
+        #expect(plain.contains(#"<a href="https://example.com">see diagram.png</a>"#))
+        #expect(!plain.contains("<img"))
+    }
+
+    @Test
     func captionPromotesImageToFigure() {
         let html = render("""
         #+CAPTION: A /stylised/ chart

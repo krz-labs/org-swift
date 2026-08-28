@@ -10,14 +10,18 @@ shared across apps.
 ## Supported syntax
 
 Headings (with trailing `:tags:`), paragraphs, ordered/unordered lists (with
-nesting, wrapped lines, and `[ ]`/`[x]` task checkboxes), tables (with `:---:`
-alignment), `#+begin_src` / `example` / `quote` / `center` / `verse` blocks,
+arbitrary-depth nesting, wrapped lines, and `[ ]`/`[x]`/`[-]` task checkboxes),
+description lists (`term :: definition` → `<dl>`), multi-paragraph list items,
+tables (with `:---:` alignment), `#+begin_src` / `example` / `quote` / `center` /
+`verse` / `export` blocks and `#+begin_<name>` special blocks,
 `#+TITLE`/`#+AUTHOR`/`#+DATE` metadata, `#+CAPTION`/`#+ATTR_HTML`/`#+NAME`
 figures, org links and images (`[[file:x.png]]` → `<img>`, `[[dest][label]]` →
-link), horizontal rules, comments, timestamps (`<2024-01-15 Mon>`, inactive,
-times, and ranges → `<time>`), footnotes (references, inline, and definitions →
-a `<section class="footnotes">`), and inline markup (`*bold*`, `/italic/`,
-`~code~`, `=verbatim=`, `+strike+`, `_underline_`, bare-URL and email autolinks).
+link, `[[id:target]]` → `#target`), horizontal rules, comments, timestamps
+(`<2024-01-15 Mon>`, inactive, times, and ranges → `<time>`), footnotes
+(references, inline, and definitions → a `<section class="footnotes">`), and
+inline markup (`*bold*`, `/italic/`, `~code~`, `=verbatim=`, `+strike+`,
+`_underline_`, `x^2` superscript, bare-URL and email autolinks). Other
+`#+KEYWORD:` lines are consumed as document metadata.
 
 Output is sanitized: only `http`/`https`/`mailto` link schemes and
 `http`/`https` image schemes are allowed; everything else is dropped.

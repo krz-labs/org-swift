@@ -75,6 +75,20 @@ func processOrgInline(
         }
     }
 
+    // Superscript: `x^2` or `x^{group}`. Must attach to a preceding character, so `3^rd`
+    // works but a lone `^` does not.
+    result = protectMatches(
+        in: result,
+        pattern: #"(?<=[A-Za-z0-9])\^(\{[^}]*\}|[A-Za-z0-9]+)"#,
+        protectedFragments: &protectedFragments
+    ) { match, nsText in
+        var inner = nsText.substring(with: match.range(at: 1))
+        if inner.hasPrefix("{") && inner.hasSuffix("}") {
+            inner = String(inner.dropFirst().dropLast())
+        }
+        return "<sup>\(inner)</sup>"
+    }
+
     // Bare URLs in running text become links. Bracketed `[[…]]` links are already
     // protected above, so this only sees truly bare URLs; trailing sentence punctuation is
     // left outside the link.

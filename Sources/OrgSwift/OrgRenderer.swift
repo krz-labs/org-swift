@@ -167,7 +167,13 @@ func orgToHTML(
     var inExampleBlock = false
     var inCenterBlock = false
     var inVerseBlock = false
-    var currentListItemLines: [String] = []
+    var inExportBlock = false
+    var exportIsHTML = false
+    var exportLines: [String] = []
+    var inSpecialBlock = false
+    var specialBlockName = ""
+    var listBuffer: [String] = []
+    var pendingListBlanks: [String] = []
     var paragraph: [String] = []
     var tableRows: [[String]] = []
     var propertyRows: [(String, String)] = []
@@ -210,26 +216,14 @@ func orgToHTML(
         }
     }
 
-    func flushListItem() {
-        guard !currentListItemLines.isEmpty else { return }
-        html += "<li>" + renderOrgListItemBody(
-            currentListItemLines,
-            imageURLResolver: imageURLResolver,
-            linkURLResolver: linkURLResolver
-        ) + "</li>\n"
-        currentListItemLines = []
-    }
-
     func closeList() {
-        flushListItem()
-        switch listType {
-        case .unordered:
-            html += "</ul>\n"
-        case .ordered:
-            html += "</ol>\n"
-        case nil:
-            break
+        if !listBuffer.isEmpty {
+            html += renderOrgList(listBuffer) {
+                processOrgInline($0, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver)
+            }
         }
+        listBuffer = []
+        pendingListBlanks = []
         listType = nil
     }
 
@@ -276,7 +270,7 @@ func orgToHTML(
 
     func closeExampleBlock() {
         if inExampleBlock {
-            html += "</code></pre>\n"
+            html += "</pre>\n"
             inExampleBlock = false
             closePendingBlockWrapper()
         }
@@ -295,10 +289,10 @@ func orgToHTML(
         if inVerseBlock {
             let content = verseLines
                 .map { processOrgInline($0, imageURLResolver: imageURLResolver, linkURLResolver: linkURLResolver) }
-                .joined(separator: "\n")
-            html += #"<blockquote class="org-verse">"# + "\n"
+                .joined(separator: "<br>\n")
+            html += #"<p class="verse">"# + "\n"
             html += content + "\n"
-            html += "</blockquote>\n"
+            html += "</p>\n"
             verseLines = []
             inVerseBlock = false
             closePendingBlockWrapper()
@@ -356,6 +350,34 @@ func orgToHTML(
             continue
         }
 
+        if inExportBlock {
+            if trimmed.lowercased() == "#+end_export" {
+                if exportIsHTML {
+                    html += exportLines.joined(separator: "\n") + "\n"
+                }
+                inExportBlock = false
+                exportLines = []
+            } else if exportIsHTML {
+                // The `html` backend passes through verbatim; any other backend is dropped.
+                exportLines.append(line)
+            }
+            continue
+        }
+
+        if inSpecialBlock {
+            if trimmed.lowercased() == "#+end_\(specialBlockName)" {
+                flushParagraph()
+                html += "</div>\n"
+                inSpecialBlock = false
+                specialBlockName = ""
+            } else if trimmed.isEmpty {
+                flushParagraph()
+            } else {
+                paragraph.append(line)
+            }
+            continue
+        }
+
         if inQuoteBlock, trimmed.lowercased() == "#+end_quote" {
             closeQuoteBlock()
             continue
@@ -387,10 +409,11 @@ func orgToHTML(
             case "attr_html":
                 pendingAttrHtml = directive.value
                 continue
-            case "options", "property":
-                continue
             default:
-                break
+                // Any other `#+keyword:` line (OPTIONS, PROPERTY, FILETAGS, TBLFM, RESULTS,
+                // …) is document metadata, not body content — org's exporter consumes it.
+                // `#+begin_…`/`#+end_…` have no colon, so they are not matched here.
+                continue
             }
         }
 
@@ -426,7 +449,8 @@ func orgToHTML(
         }
 
         if trimmed.lowercased().hasPrefix("#+begin_src") {
-            closeQuoteBlock()
+            // No closeQuoteBlock(): a source block can sit inside a quote, and org keeps it
+            // there. flushBlockState() still ends any open paragraph, list, or table.
             flushBlockState()
             beginPendingBlockWrapperIfNeeded()
             let language = trimmed
@@ -446,7 +470,7 @@ func orgToHTML(
             closeQuoteBlock()
             flushBlockState()
             beginPendingBlockWrapperIfNeeded()
-            html += "<pre><code>"
+            html += "<pre>"
             inExampleBlock = true
             continue
         }
@@ -475,6 +499,35 @@ func orgToHTML(
             verseLines = []
             inVerseBlock = true
             continue
+        }
+
+        if trimmed.lowercased().hasPrefix("#+begin_export") {
+            closeQuoteBlock()
+            flushBlockState()
+            let backend = trimmed
+                .split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+                .dropFirst().first.map(String.init)?
+                .trimmingCharacters(in: .whitespaces).lowercased()
+            inExportBlock = true
+            exportIsHTML = backend == "html"
+            exportLines = []
+            continue
+        }
+
+        // Any other `#+begin_<name>` is a special block: org renders it as a `<div>` carrying
+        // the name as a class, with the contents parsed as ordinary org. Must stay last so
+        // the specific block types above win.
+        if trimmed.lowercased().hasPrefix("#+begin_") {
+            closeQuoteBlock()
+            flushBlockState()
+            let name = String(trimmed.lowercased().dropFirst("#+begin_".count))
+                .split(separator: " ").first.map(String.init) ?? ""
+            if !name.isEmpty {
+                html += #"<div class="\#(escapeHTMLAttribute(name))">"# + "\n"
+                inSpecialBlock = true
+                specialBlockName = name
+                continue
+            }
         }
 
         if trimmed == ":PROPERTIES:" {
@@ -543,36 +596,43 @@ func orgToHTML(
             continue
         }
 
-        if listType != nil && isIndentedContinuationLine(line) {
-            currentListItemLines.append(line)
+        // Inside a list, hold blank lines instead of ending it: an item can have several
+        // paragraphs, separated by blanks, before the next item or the list's end.
+        if listType != nil, trimmed.isEmpty {
+            pendingListBlanks.append(line)
             continue
         }
 
-        // List items: - item
-        if !isIndentedContinuationLine(line), trimmed.hasPrefix("- ") {
-            flushParagraph()
-            flushPropertyDrawer()
-            if listType != .unordered {
+        // A list item marker at column 0 starts or continues a list. A different marker
+        // type (ordered vs unordered) at the top level begins a separate list.
+        if !isIndentedContinuationLine(line), isListMarkerLine(trimmed) {
+            let newType: OrgListType = orderedListItem(in: trimmed) != nil ? .ordered : .unordered
+            if listType == nil {
+                flushParagraph()
+                flushPropertyDrawer()
+            } else if listType != newType {
                 closeList()
-                html += "<ul>\n"
-                listType = .unordered
+                flushParagraph()
+                flushPropertyDrawer()
             }
-            flushListItem()
-            currentListItemLines = [String(trimmed.dropFirst(2))]
+            listType = newType
+            listBuffer.append(contentsOf: pendingListBlanks)
+            pendingListBlanks = []
+            listBuffer.append(line)
             continue
         }
 
-        if !isIndentedContinuationLine(line), let orderedItem = orderedListItem(in: trimmed) {
-            flushParagraph()
-            flushPropertyDrawer()
-            if listType != .ordered {
-                closeList()
-                html += "<ol>\n"
-                listType = .ordered
-            }
-            flushListItem()
-            currentListItemLines = [orderedItem]
+        // A line indented under an open list is a continuation or a nested item.
+        if listType != nil, isIndentedContinuationLine(line) {
+            listBuffer.append(contentsOf: pendingListBlanks)
+            pendingListBlanks = []
+            listBuffer.append(line)
             continue
+        }
+
+        // Any other line ends an open list, then is processed normally below.
+        if listType != nil {
+            closeList()
         }
 
         // Blank line

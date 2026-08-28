@@ -34,8 +34,9 @@ struct OrgRendererTests {
     func orgExampleBlock() {
         let html = render("#+begin_example\nhello world\n#+end_example")
 
-        #expect(html.contains("<pre><code>"))
-        #expect(html.contains("hello world"))
+        // Example blocks are a bare <pre> (org's exporter uses no inner <code>).
+        #expect(html.contains("<pre>hello world"))
+        #expect(!html.contains("<pre><code>"))
     }
 
     @Test
@@ -82,8 +83,9 @@ struct OrgRendererTests {
         #+end_verse
         """)
 
-        #expect(html.contains(#"<blockquote class="org-verse">"#))
-        #expect(html.contains("There is a line."))
+        // Verse renders as <p class="verse"> with <br> between lines, matching org.
+        #expect(html.contains(#"<p class="verse">"#))
+        #expect(html.contains("There is a line.<br>"))
         #expect(html.contains("And an indented line."))
         #expect(!html.contains("#+begin_verse"))
     }
@@ -358,5 +360,105 @@ struct OrgRendererTests {
         """)
         #expect(html.contains("Figure 1: </span>First"))
         #expect(html.contains("Figure 2: </span>Second"))
+    }
+
+    @Test
+    func threeDeepNestedList() {
+        let html = render("""
+        - outer
+          - inner
+            - deepest
+          - second inner
+        - second outer
+        """)
+        #expect(html.contains("<li>outer\n<ul>\n<li>inner\n<ul>\n<li>deepest</li>"))
+        #expect(html.contains("<li>second inner</li>"))
+        #expect(html.contains("<li>second outer</li>"))
+    }
+
+    @Test
+    func nestedOrderedList() {
+        let html = render("""
+        1. first
+        2. second
+           1. point one
+           2. point two
+        3. third
+        """)
+        #expect(html.contains("<li>second\n<ol>\n<li>point one</li>"))
+        #expect(html.contains("<li>third</li>"))
+    }
+
+    @Test
+    func descriptionList() {
+        let html = render("""
+        - term one :: first definition
+        - /marked/ term :: holds inline markup
+        """)
+        #expect(html.contains("<dl>"))
+        #expect(html.contains("<dt>term one</dt>"))
+        #expect(html.contains("<dd>first definition</dd>"))
+        #expect(html.contains("<dt><em>marked</em> term</dt>"))
+    }
+
+    @Test
+    func multiParagraphListItem() {
+        let html = render("""
+        - an item with two paragraphs
+
+          the second paragraph
+
+        - a plain sibling
+        """)
+        #expect(html.contains("<li><p>an item with two paragraphs</p>\n<p>the second paragraph</p></li>"))
+        #expect(html.contains("<li>a plain sibling</li>"))
+    }
+
+    @Test
+    func exportBlockHtmlPassesThroughLatexDropped() {
+        let html = render("""
+        #+BEGIN_EXPORT html
+        <aside>raw</aside>
+        #+END_EXPORT
+
+        #+BEGIN_EXPORT latex
+        \\emph{dropped}
+        #+END_EXPORT
+        """)
+        #expect(html.contains("<aside>raw</aside>"))
+        #expect(!html.contains("dropped"))
+        #expect(!html.contains("BEGIN_EXPORT"))
+    }
+
+    @Test
+    func specialBlockRendersAsNamedDiv() {
+        let html = render("""
+        #+BEGIN_NOTE
+        Contents are *org*, not literal.
+        #+END_NOTE
+        """)
+        #expect(html.contains(#"<div class="note">"#))
+        #expect(html.contains("<p>Contents are <strong>org</strong>, not literal.</p>"))
+    }
+
+    @Test
+    func superscriptRenders() {
+        #expect(render("N^2 here.").contains("N<sup>2</sup>"))
+        #expect(render("H^{2O} molecule.").contains("H<sup>2O</sup>"))
+    }
+
+    @Test
+    func idLinkBecomesFragment() {
+        let html = render("See [[id:abc-123]] and [[id:x][the x]].")
+        #expect(html.contains(##"<a href="#abc-123">abc-123</a>"##))
+        #expect(html.contains(##"<a href="#x">the x</a>"##))
+    }
+
+    @Test
+    func unknownKeywordLinesAreDropped() {
+        let html = render("#+FILETAGS: :sample:\n\nBody.")
+        #expect(!html.contains("FILETAGS"))
+        #expect(!html.contains("sample"))
+        #expect(html.contains("<p>Body.</p>"))
     }
 }

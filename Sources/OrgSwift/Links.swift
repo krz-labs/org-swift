@@ -242,7 +242,8 @@ func resolveRepositoryLinkURL(
     owner: String,
     repositoryName: String,
     ref: String,
-    readmePath: String?
+    readmePath: String?,
+    pathSegment: String = "blob"
 ) -> String? {
     let trimmedSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedSource.isEmpty else { return nil }
@@ -258,7 +259,8 @@ func resolveRepositoryLinkURL(
         owner: owner,
         repositoryName: repositoryName,
         ref: ref,
-        readmePath: readmePath
+        readmePath: readmePath,
+        pathSegment: pathSegment
     )
 }
 
@@ -268,7 +270,8 @@ func resolveRepositoryAssetURL(
     owner: String,
     repositoryName: String,
     ref: String,
-    readmePath: String?
+    readmePath: String?,
+    pathSegment: String = "blob"
 ) -> String? {
     let trimmedSource = source.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmedSource.isEmpty else { return nil }
@@ -300,7 +303,8 @@ func resolveRepositoryAssetURL(
             String(segment).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String(segment)
         }
         .joined(separator: "/")
-    components.percentEncodedPath = "/\(encodedOwner)/\(encodedRepository)/blob/\(encodedRef)/\(encodedRelativePath)"
+    let encodedSegment = pathSegment.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? pathSegment
+    components.percentEncodedPath = "/\(encodedOwner)/\(encodedRepository)/\(encodedSegment)/\(encodedRef)/\(encodedRelativePath)"
     return components.string
 }
 

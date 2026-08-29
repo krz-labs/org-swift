@@ -15,11 +15,27 @@ public enum OrgParser {
             .components(separatedBy: "\n")
         var index = 0
         var pendingCaption: String?
+        var pendingName: String?
         var pendingAttrs: [(key: String, value: String)] = []
 
         func flushPending() {
             pendingCaption = nil
+            pendingName = nil
             pendingAttrs = []
+        }
+
+        /// Append a block, wrapping it in `.captioned` when an affiliated `#+CAPTION:` or
+        /// `#+NAME:` precedes it — org's exporter turns that pairing into a `<figure>`.
+        func append(_ element: OrgElement) {
+            if pendingCaption != nil || pendingName != nil {
+                document.elements.append(.captioned(
+                    name: pendingName,
+                    caption: pendingCaption.map(parseInline),
+                    content: element
+                ))
+            } else {
+                document.elements.append(element)
+            }
         }
 
         while index < lines.count {
@@ -46,6 +62,7 @@ public enum OrgParser {
             if let directive = orgKeywordDirective(in: trimmed) {
                 switch directive.keyword {
                 case "caption": pendingCaption = directive.value
+                case "name": pendingName = directive.value
                 case "attr_html": pendingAttrs = parseAttributes(directive.value)
                 default: document.keywords.append((directive.keyword, directive.value))
                 }
@@ -56,7 +73,7 @@ public enum OrgParser {
             // Blocks: #+begin_… / #+end_…
             if trimmed.lowercased().hasPrefix("#+begin_") {
                 let (element, next) = parseBlock(lines, from: index)
-                if let element { document.elements.append(element) }
+                if let element { append(element) }
                 index = next
                 flushPending()
                 continue
@@ -101,7 +118,7 @@ public enum OrgParser {
             // Table.
             if isTableLine(trimmed) {
                 let (table, next) = parseTable(lines, from: index)
-                document.elements.append(.table(table))
+                append(.table(table))
                 index = next
                 flushPending()
                 continue

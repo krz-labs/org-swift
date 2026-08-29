@@ -78,19 +78,45 @@ to a particular output:
 - `OrgTimestamp` carries `endTime` and `endDate`, so a range is *one* timestamp with an end —
   matching how orgo models it — rather than two stamps with punctuation between them.
 
-## What a migration would look like
+## Options are reconciled — the swap is ready
 
-The conformance gap is closed, so the remaining steps are integration rather than parsing:
+`OrgHTMLTreeRenderer` now takes the same `OrgRenderOptions` the shipped renderer takes, and
+implements all of it: `metadataHeader`, `headingLevelOffset`, repository-relative resolution
+(`host`, `owner`, `repositoryName`, `ref`, `readmePath`, `imagePathSegment`/`linkPathSegment`)
+and URL sanitising.
+
+Resolution came out *simpler* on the tree. Because targets stay typed — `.external`, `.file`,
+`.id` — it applies to the `.file` case in the renderer, so no resolver closure has to be
+threaded through the parse. An unsafe or unresolvable target degrades to its text instead of
+becoming a bad anchor, as before.
+
+`ASTShippedEquivalenceTests` is the evidence, comparing shipped against tree by semantic
+skeleton (which keeps `href`/`src`, so resolved URLs are genuinely checked):
+
+- every corpus case, in the corpus configuration;
+- a source exercising the options, under repository options, with metadata off, and with no
+  repository context at all;
+- identical URL resolution (image → `raw`, link → `blob`);
+- unsafe schemes rejected by both;
+- a 28-construct battery drawn from the shipped renderer's own test inputs.
+
+That battery found three real gaps, since closed: `#+CAPTION:`/`#+NAME:` on a non-image block
+now wraps it in `<figure class="org-block">` (a new `.captioned` element), the nested
+`[[dest][[img]]]` badge form parses again, and bare email addresses autolink.
+
+**One intentional difference remains.** A range whose halves are *inactive* timestamps,
+`[a]--[b]`, is joined by the tree and left as `--` by the shipped renderer. orgo joins both
+bracket kinds, so the tree is the more correct of the two; it is asserted directly in
+`joinsInactiveTimestampRangesWhereShippedDoesNot` rather than degraded to match. It shows up
+in the corpus only inside `outofscope`'s LOGBOOK drawer.
+
+## Remaining steps
 
 1. ~~Close the gaps until the tree renderer also scores 11/12.~~ **Done.**
-2. Reconcile the render-time options the shipped renderer carries and this one does not yet:
-   `metadataHeader`, the repository-relative link/image resolution (`host`, `owner`,
-   `imagePathSegment`/`linkPathSegment`), and URL sanitising. The tree keeps link targets
-   typed (`.external` / `.file` / `.id`), so resolution becomes a renderer concern applied to
-   `.file` targets rather than a closure threaded through the parse — a simplification, but
-   it is the real work left before a swap.
+2. ~~Reconcile the render options.~~ **Done.**
 3. Point `OrgRenderer.renderToHTML` at `parse` + `OrgHTMLTreeRenderer` internally, keeping the
-   public API identical. The corpus test is the proof it is safe; consumers do not change.
+   public API identical — a one-line body change, with the equivalence tests as the proof it
+   is safe. Consumers do not change.
 4. Delete the single-pass renderer.
 5. Add `OrgSwiftUI` as a **separate product** depending on the core, so the parser and HTML
    renderer stay Foundation-only and consumers who want HTML never import SwiftUI.

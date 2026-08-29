@@ -134,6 +134,63 @@ struct ASTRendererTests {
     }
 
     @Test
+    func consecutiveListsOfDifferentKindsStaySeparate() {
+        // An ordered list followed by a bullet list is two lists, not one with mixed items.
+        let doc = OrgParser.parse("""
+        1. first
+        2. second
+
+        - [ ] todo
+        - [X] done
+        """)
+        let lists = doc.elements.compactMap { element -> OrgList? in
+            if case .list(let list) = element { return list } else { return nil }
+        }
+        #expect(lists.count == 2)
+        #expect(lists.first?.kind == .ordered)
+        #expect(lists.last?.kind == .unordered)
+        #expect(lists.last?.items.first?.checkbox == .off)
+
+        let html = OrgHTMLTreeRenderer().render(doc)
+        #expect(html.contains("</ol>"))
+        #expect(html.contains("<ul>"))
+    }
+
+    @Test
+    func inlineFootnoteDefinesItsNoteAtTheReference() {
+        let doc = OrgParser.parse("A claim.[fn:x:defined right here]")
+        let html = OrgHTMLTreeRenderer().render(doc)
+        #expect(html.contains(##"href="#fn-1">1</a>"##))
+        // Inline note text sits directly in the item; only reference-style notes get a <p>.
+        #expect(html.contains(#"<li id="fn-1">defined right here "#))
+        #expect(!html.contains(#"<li id="fn-1"><p>"#))
+    }
+
+    @Test
+    func referenceStyleFootnoteKeepsItsParagraph() {
+        let doc = OrgParser.parse("A claim.[fn:1]\n\n[fn:1] The definition.")
+        let html = OrgHTMLTreeRenderer().render(doc)
+        #expect(html.contains(#"<li id="fn-1"><p>The definition.</p>"#))
+    }
+
+    @Test
+    func timestampRangesRenderAsTwoTimeElements() {
+        // Same-day: the end shows only its time, since the start carries the date.
+        let sameDay = OrgHTMLTreeRenderer().render(OrgParser.parse("Range <2024-01-15 Mon 10:00-11:45>."))
+        #expect(sameDay.contains(#"datetime="2024-01-15T10:00">2024-01-15 10:00</time>"#))
+        #expect(sameDay.contains("&#8211;"))
+        #expect(sameDay.contains(#"datetime="2024-01-15T11:45">11:45</time>"#))
+
+        // Multi-day: one timestamp carrying an end date, rendered as two stamps.
+        let multiDay = OrgHTMLTreeRenderer().render(OrgParser.parse("Span <2024-01-15 Mon>--<2024-01-20 Sat>."))
+        #expect(multiDay.contains(#"datetime="2024-01-15">2024-01-15</time>"#))
+        #expect(multiDay.contains("&#8211;"))
+        #expect(multiDay.contains(#"datetime="2024-01-20">2024-01-20</time>"#))
+        // The `--` join is consumed, not left as stray text.
+        #expect(!multiDay.contains("--"))
+    }
+
+    @Test
     func treeRendererProducesStructuralHTML() {
         let document = OrgParser.parse("""
         * Heading
@@ -155,14 +212,22 @@ struct ASTRendererTests {
     }
 }
 
-/// How far the tree-based HTML renderer already agrees with orgo, measured with the same
-/// corpus and the same skeleton reduction the shipped renderer is held to. This is the
-/// prototype's honest scorecard — it is not expected to match the shipped renderer's 11/12
-/// yet, and the number here is what a migration would have to close.
-struct ASTConformanceReportTests {
+/// The tree-based HTML renderer against the same corpus and the same skeleton reduction the
+/// shipped renderer is held to. It now matches on every case the shipped renderer matches, so
+/// this asserts rather than merely reports: a regression fails, and `outofscope` starting to
+/// match fails too, forcing this record to be updated.
+struct ASTConformanceTests {
+
+    /// Cases the tree renderer must match. `outofscope` is `scope: out` in the corpus —
+    /// deliberately unsupported constructs, where orgo itself may differ — so it is expected
+    /// to diverge, exactly as it does for the shipped renderer.
+    private static let expectedToMatch: Set<String> = [
+        "blocks", "core", "elements", "footnote", "headings", "images",
+        "lists", "minimal", "table", "tblfm", "timestamps",
+    ]
 
     @Test
-    func reportCorpusAgreement() throws {
+    func matchesTheCorpusWhereTheShippedRendererDoes() throws {
         guard let dir = astCorpusCasesDir() else {
             print("org-conformance corpus not found — skipping")
             return
@@ -195,8 +260,9 @@ struct ASTConformanceReportTests {
         }
         print("AST-CONFORMANCE matched=\(matched.count)/\(matched.count + diverged.count) \(matched.sorted())")
         print("AST-CONFORMANCE diverged=\(diverged.sorted())")
-        // The prototype is measured, not gated: this test reports, it does not fail.
-        #expect(matched.count + diverged.count > 0)
+
+        #expect(Set(matched) == Self.expectedToMatch,
+                "tree renderer conformance changed — matched \(matched.sorted()), expected \(Self.expectedToMatch.sorted())")
     }
 }
 

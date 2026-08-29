@@ -219,9 +219,10 @@ extension OrgParser {
         let rest = String(chars[start...])
         guard let match = rest.firstMatch(of: /^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]/) else { return nil }
         let label = String(match.1)
+        // An inline footnote defines its note where it is used; parse that text as content.
+        let inline = match.2.map { parseInline(String($0)) }
         let consumed = rest.distance(from: rest.startIndex, to: match.range.upperBound)
-        // Numbering is assigned by the renderer, which sees the whole document; 0 is a placeholder.
-        return (.footnoteRef(label: label, number: 0), start + consumed)
+        return (.footnoteRef(label: label, inline: inline), start + consumed)
     }
 
     private static func scanTimestamp(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
@@ -243,7 +244,24 @@ extension OrgParser {
             time = String(timeMatch.1)
             if let end = timeMatch.2 { endTime = String(end) }
         }
-        return (.timestamp(OrgTimestamp(date: date, time: time, endTime: endTime, active: active)), j + 1)
+        var next = j + 1
+
+        // A multi-day range joins two stamps with `--`; org models that as one timestamp
+        // carrying an end, so consume the second stamp here rather than leaving `--` as text.
+        var endDate: String?
+        let opening: Character = active ? "<" : "["
+        if next + 2 < chars.count, chars[next] == "-", chars[next + 1] == "-", chars[next + 2] == opening {
+            var k = next + 3
+            var second = ""
+            while k < chars.count, chars[k] != closing { second.append(chars[k]); k += 1 }
+            if k < chars.count, let endMatch = second.firstMatch(of: /(\d{4}-\d{2}-\d{2})/) {
+                endDate = String(endMatch.1)
+                next = k + 1
+            }
+        }
+
+        return (.timestamp(OrgTimestamp(date: date, time: time, endTime: endTime,
+                                        endDate: endDate, active: active)), next)
     }
 
     private static func scanBareURL(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {

@@ -246,6 +246,9 @@ public enum OrgParser {
         var block: [String] = []
         var index = start
         var pendingBlanks: [String] = []
+        // A top-level marker of the other kind starts a *separate* list: an ordered list
+        // followed by a bullet list is two lists, not one with mixed items.
+        let startsOrdered = orderedListItem(in: lines[start].trimmingCharacters(in: .whitespaces)) != nil
 
         while index < lines.count {
             let line = lines[index]
@@ -254,6 +257,7 @@ public enum OrgParser {
                 pendingBlanks.append(line); index += 1; continue
             }
             if isListMarkerLine(trimmed), !isIndentedContinuationLine(line) {
+                guard (orderedListItem(in: trimmed) != nil) == startsOrdered else { break }
                 block.append(contentsOf: pendingBlanks); pendingBlanks = []
                 block.append(line); index += 1; continue
             }

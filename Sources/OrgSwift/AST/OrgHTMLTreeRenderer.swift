@@ -188,9 +188,16 @@ public struct OrgHTMLTreeRenderer: Sendable {
             case .image(let figure): html += imageTag(figure, caption: nil, &notes)
             case .timestamp(let stamp):
                 let cssClass = stamp.active ? "timestamp" : "timestamp inactive"
-                html += #"<time class="\#(cssClass)" datetime="\#(stamp.machineValue)">\#(stamp.displayValue)</time>"#
-            case .footnoteRef(let label, _):
-                let number = notes.number(for: label)
+                func time(_ machine: String, _ display: String) -> String {
+                    #"<time class="\#(cssClass)" datetime="\#(machine)">\#(display)</time>"#
+                }
+                html += time(stamp.machineValue, stamp.displayValue)
+                // A range is two <time> elements joined by an en-dash, as org exports it.
+                if let end = stamp.end {
+                    html += "&#8211;" + time(end.machineValue, end.displayValue)
+                }
+            case .footnoteRef(let label, let inline):
+                let number = notes.number(for: label, inline: inline)
                 html += ##"<sup class="footnote-ref"><a id="fnr-\##(number)" href="#fn-\##(number)">\##(number)</a></sup>"##
             case .link(let link):
                 let href = escapeHTMLAttribute(hrefValue(link.target))
@@ -240,7 +247,10 @@ public struct OrgHTMLTreeRenderer: Sendable {
 struct FootnoteNumbering {
     private var numbers: [String: Int] = [:]
     private var order: [String] = []
+    /// Reference-style definitions, gathered from the document's `[fn:x] …` lines.
     private var definitions: [String: [OrgObject]] = [:]
+    /// Inline definitions, gathered from `[fn:x:text]` references as they are rendered.
+    private var inlineDefinitions: [String: [OrgObject]] = [:]
     var figureNumber = 0
 
     init(document: OrgDocument) {
@@ -251,7 +261,8 @@ struct FootnoteNumbering {
         }
     }
 
-    mutating func number(for label: String) -> Int {
+    mutating func number(for label: String, inline: [OrgObject]? = nil) -> Int {
+        if let inline, inlineDefinitions[label] == nil { inlineDefinitions[label] = inline }
         if let existing = numbers[label] { return existing }
         let next = order.count + 1
         numbers[label] = next
@@ -259,23 +270,21 @@ struct FootnoteNumbering {
         return next
     }
 
-    func renderSection(_ renderer: OrgHTMLTreeRenderer) -> String {
+    mutating func renderSection(_ renderer: OrgHTMLTreeRenderer) -> String {
         guard !order.isEmpty else { return "" }
         var html = "<section class=\"footnotes\" aria-label=\"Footnotes\">\n<hr>\n<ol>\n"
         for label in order {
             let n = numbers[label] ?? 0
-            var copy = self
-            let body = definitions[label].map { renderer.inlineForNotes($0, &copy) } ?? ""
             let back = ##"<a class="footnote-back" href="#fnr-\##(n)" aria-label="Back to reference \##(n)">&#8617;</a>"##
-            html += "<li id=\"fn-\(n)\"><p>\(body)</p>\n \(back)</li>\n"
+            // An inline footnote's text sits directly in the item; a reference-style
+            // definition is a paragraph, matching org's exporter.
+            if let inline = inlineDefinitions[label] {
+                html += "<li id=\"fn-\(n)\">\(renderer.renderInline(inline, &self)) \(back)</li>\n"
+            } else {
+                let body = definitions[label].map { renderer.renderInline($0, &self) } ?? ""
+                html += "<li id=\"fn-\(n)\"><p>\(body)</p>\n \(back)</li>\n"
+            }
         }
         return html + "</ol>\n</section>\n"
-    }
-}
-
-extension OrgHTMLTreeRenderer {
-    /// Renders a footnote definition's own inline content, reusing the body inline walk.
-    func inlineForNotes(_ objects: [OrgObject], _ notes: inout FootnoteNumbering) -> String {
-        renderInline(objects, &notes)
     }
 }

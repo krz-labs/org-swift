@@ -48,36 +48,54 @@ never needs to know about fonts or colors.
 The tree-based HTML renderer, measured against the same `org-conformance` corpus and the same
 skeleton reduction the shipped renderer is held to:
 
-**8 / 12** — `blocks`, `elements`, `headings`, `images`, `lists`, `minimal`, `table`, `tblfm`.
+**11 / 12 — parity with the shipped renderer.** Everything matches except `outofscope`, which
+is `scope: out` in the corpus (deliberately unsupported constructs, where orgo itself may
+differ); the shipped renderer diverges there too.
 
-Reported, not gated: `ASTConformanceReportTests` prints the score and does not fail the suite,
-because the prototype is being measured rather than defended. Run with `ORG_DUMP=1` to print
-the first divergence per case.
+Because it is at parity, `ASTConformanceTests` now **asserts** rather than reports: a
+regression fails, and `outofscope` starting to match fails as well, forcing the record to be
+updated. Run with `ORG_DUMP=1` to print the first divergence per case.
 
-Remaining gaps, all small parser work rather than anything architectural:
+Getting from the first draft (8/12) to parity took three fixes, all small parser work rather
+than anything architectural — which is the useful signal about where the remaining effort
+sits:
 
-| Case | First divergence |
-|---|---|
-| `core` | consecutive ordered lists group into one `<ol>` |
-| `footnote` | inline footnotes (`[fn:x:text]`) lose their text — the definition needs to come from the reference |
-| `timestamps` | multi-day ranges (`<a>--<b>`) render as two stamps without the en-dash join |
-| `outofscope` | deliberately unsupported constructs; the shipped renderer diverges here too |
+| Case | Was | Fix |
+|---|---|---|
+| `core` | an ordered list and the bullet list after it merged into one list | stop a list at a top-level marker of the other kind |
+| `footnote` | inline footnotes (`[fn:x:text]`) dropped their text | carry it on the reference; the notes section renders inline definitions without the `<p>` a reference-style definition gets |
+| `timestamps` | ranges rendered one `<time>`, losing the end | model an end (`endTime` same-day, `endDate` multi-day) and emit two `<time>` joined by an en-dash, as org exports it |
 
-Two gaps were closed while writing this, each ~10 lines, which is the useful signal about
-where the effort sits: property drawers (`:PROPERTIES:` … `:END:`) are dropped as heading
-metadata, and a bare image renders as `<p><img></p>` while a caption or `#+ATTR_HTML`
-promotes it to `<figure>`.
+Two more were closed earlier, each ~10 lines: property drawers (`:PROPERTIES:` … `:END:`) are
+dropped as heading metadata, and a bare image renders as `<p><img></p>` while a caption or
+`#+ATTR_HTML` promotes it to `<figure>`.
+
+Two model refinements came out of this, both making the tree more faithful to org rather than
+to a particular output:
+
+- `OrgObject.footnoteRef` carries `inline: [OrgObject]?` instead of a placeholder `number`.
+  Numbering is document-wide, so it belongs to the renderer, not the parse.
+- `OrgTimestamp` carries `endTime` and `endDate`, so a range is *one* timestamp with an end —
+  matching how orgo models it — rather than two stamps with punctuation between them.
 
 ## What a migration would look like
 
-1. Close the four gaps above until the tree renderer also scores 11/12.
-2. Point `OrgRenderer.renderToHTML` at `parse` + `OrgHTMLTreeRenderer` internally, keeping the
+The conformance gap is closed, so the remaining steps are integration rather than parsing:
+
+1. ~~Close the gaps until the tree renderer also scores 11/12.~~ **Done.**
+2. Reconcile the render-time options the shipped renderer carries and this one does not yet:
+   `metadataHeader`, the repository-relative link/image resolution (`host`, `owner`,
+   `imagePathSegment`/`linkPathSegment`), and URL sanitising. The tree keeps link targets
+   typed (`.external` / `.file` / `.id`), so resolution becomes a renderer concern applied to
+   `.file` targets rather than a closure threaded through the parse — a simplification, but
+   it is the real work left before a swap.
+3. Point `OrgRenderer.renderToHTML` at `parse` + `OrgHTMLTreeRenderer` internally, keeping the
    public API identical. The corpus test is the proof it is safe; consumers do not change.
-3. Delete the single-pass renderer.
-4. Add `OrgSwiftUI` as a **separate product** depending on the core, so the parser and HTML
+4. Delete the single-pass renderer.
+5. Add `OrgSwiftUI` as a **separate product** depending on the core, so the parser and HTML
    renderer stay Foundation-only and consumers who want HTML never import SwiftUI.
 
-Step 4 is where tables get built: `Grid`/`GridRow` with `.gridColumnAlignment()`, wrapped in a
+Step 5 is where tables get built: `Grid`/`GridRow` with `.gridColumnAlignment()`, wrapped in a
 horizontal `ScrollView` for phone-width overflow — the approach MarkdownUI uses, and the
 `OrgTable` node already carries the rows, the rule position, and per-column alignments it
 needs.

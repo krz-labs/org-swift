@@ -12,7 +12,7 @@ func parseTableRow(_ line: String) -> [String] {
         .map { String($0).trimmingCharacters(in: .whitespaces) }
 }
 
-private func parseOrgTableSeparatorRow(_ line: String) -> [String] {
+func parseOrgTableSeparatorRow(_ line: String) -> [String] {
     var content = line.trimmingCharacters(in: .whitespaces)
     if content.hasPrefix("|") {
         content.removeFirst()
@@ -25,11 +25,11 @@ private func parseOrgTableSeparatorRow(_ line: String) -> [String] {
         .map { String($0).trimmingCharacters(in: .whitespaces) }
 }
 
-private func isTableSeparatorCell(_ cell: String) -> Bool {
+func isTableSeparatorCell(_ cell: String) -> Bool {
     tableAlignment(for: cell) != nil
 }
 
-private func tableAlignment(for cell: String) -> String? {
+func tableAlignment(for cell: String) -> String? {
     let trimmed = cell.trimmingCharacters(in: .whitespaces)
     guard !trimmed.isEmpty else { return nil }
 

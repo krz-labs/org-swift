@@ -179,7 +179,11 @@ public indirect enum OrgObject: Sendable, Equatable {
     case code(String)
     case link(OrgLink)
     case image(OrgFigure)
-    case footnoteRef(label: String, number: Int)
+    /// A footnote reference. `inline` carries the text of an inline footnote
+    /// (`[fn:label:text]`), which defines the note at the point of use; nil for a plain
+    /// reference whose definition appears elsewhere. Numbering is document-wide, so it is the
+    /// renderer's job, not the parser's.
+    case footnoteRef(label: String, inline: [OrgObject]?)
     case timestamp(OrgTimestamp)
     case superscript([OrgObject])
     case lineBreak
@@ -208,14 +212,35 @@ public enum OrgLinkTarget: Sendable, Equatable {
 public struct OrgTimestamp: Sendable, Equatable {
     public var date: String
     public var time: String?
+    /// End of a same-day time range (`<… 10:00-11:45>`).
     public var endTime: String?
+    /// End of a multi-day range (`<a>--<b>`), which org models as one timestamp with an end.
+    public var endDate: String?
     public var active: Bool
 
-    public init(date: String, time: String? = nil, endTime: String? = nil, active: Bool) {
+    public init(date: String, time: String? = nil, endTime: String? = nil,
+                endDate: String? = nil, active: Bool) {
         self.date = date
         self.time = time
         self.endTime = endTime
+        self.endDate = endDate
         self.active = active
+    }
+
+    /// True when this stamp spans a range, in either form.
+    public var isRange: Bool { endTime != nil || endDate != nil }
+
+    /// The machine value and display text of the range's end, when there is one. A multi-day
+    /// end shows its whole date; a same-day end shows only the time, since the date is already
+    /// on the start.
+    public var end: (machineValue: String, displayValue: String)? {
+        if let endDate {
+            return (endDate, endDate)
+        }
+        if let endTime {
+            return ("\(date)T\(endTime)", endTime)
+        }
+        return nil
     }
 
     /// The `datetime` attribute value / sort key: `2024-01-15` or `2024-01-15T10:30`.

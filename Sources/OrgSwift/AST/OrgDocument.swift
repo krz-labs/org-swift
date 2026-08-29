@@ -45,6 +45,10 @@ public indirect enum OrgElement: Sendable, Equatable {
     case specialBlock(name: String, content: [OrgElement])
     case exportBlock(backend: String, raw: String)
     case figure(OrgFigure)
+    /// A block carrying an affiliated `#+CAPTION:` / `#+NAME:`, which org's exporter wraps in
+    /// a `<figure>`. Images take the `.figure` case instead; this is for everything else
+    /// (a captioned source block, example, or table).
+    case captioned(name: String?, caption: [OrgObject]?, content: OrgElement)
     case horizontalRule
     case footnoteDefinition(label: String, content: [OrgObject])
 }

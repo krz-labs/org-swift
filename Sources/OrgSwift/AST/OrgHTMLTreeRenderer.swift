@@ -6,19 +6,60 @@ import Foundation
 /// single-pass ``OrgRenderer``, but from a parsed tree rather than from source, so a second
 /// renderer (see ``OrgAttributedStringRenderer``) can share the parse instead of re-deriving it.
 public struct OrgHTMLTreeRenderer: Sendable {
-    public var headingLevelOffset: Int
+    /// The same options the shipped ``OrgRenderer`` takes, so this renderer is a drop-in for it.
+    public var options: OrgRenderOptions
     public var highlighter: CodeHighlighter
 
-    public init(headingLevelOffset: Int = 0, highlighter: CodeHighlighter = PlainCodeHighlighter()) {
-        self.headingLevelOffset = headingLevelOffset
+    public init(options: OrgRenderOptions = .init(), highlighter: CodeHighlighter = PlainCodeHighlighter()) {
+        self.options = options
         self.highlighter = highlighter
     }
 
     public func render(_ document: OrgDocument) -> String {
         var footnotes = FootnoteNumbering(document: document)
-        var html = document.elements.map { element(  $0, &footnotes) }.joined()
+        var html = metadataHeader(document)
+        html += document.elements.map { element($0, &footnotes) }.joined()
         html += footnotes.renderSection(self)
         return html
+    }
+
+    /// The leading `#+TITLE`/`#+AUTHOR`/`#+DATE` block, when the caller wants one. orgo treats
+    /// these as document metadata carried by a page template, so the corpus renders with this
+    /// off; an app showing a README title turns it on.
+    private func metadataHeader(_ document: OrgDocument) -> String {
+        guard options.metadataHeader else { return "" }
+        let title = document.keyword("title")
+        let author = document.keyword("author")
+        let date = document.keyword("date")
+        guard title != nil || author != nil || date != nil else { return "" }
+
+        var html = "<div class=\"org-metadata\">\n"
+        if let title { html += "<h1 class=\"org-title\">" + escapeHTML(title) + "</h1>\n" }
+        if let author { html += "<p class=\"org-author\">" + escapeHTML(author) + "</p>\n" }
+        if let date { html += "<p class=\"org-date\">" + escapeHTML(date) + "</p>\n" }
+        return html + "</div>\n"
+    }
+
+    // MARK: - URL resolution
+
+    /// Resolve a link target to a safe `href`, or nil when it cannot be made safe.
+    ///
+    /// Because the tree keeps targets typed, resolution is a renderer concern applied to the
+    /// `.file` case only — no resolver closure has to be threaded through the parse.
+    private func href(for target: OrgLinkTarget) -> String? {
+        switch target {
+        case .id(let identifier):
+            return sanitizedReadmeLinkURLString("#\(identifier)")
+        case .external(let url):
+            return sanitizedReadmeLinkURLString(url)
+        case .file(let path):
+            return sanitizedReadmeLinkURLString(options.linkURLResolver()?(path) ?? path)
+        }
+    }
+
+    /// Resolve an image source to a safe `src`, or nil when it cannot be made safe.
+    private func imageSource(_ source: String) -> String? {
+        sanitizedReadmeImageURLString(options.imageURLResolver()?(source) ?? source)
     }
 
     // MARK: - Blocks
@@ -26,7 +67,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
     private func element(_ element: OrgElement, _ notes: inout FootnoteNumbering) -> String {
         switch element {
         case .heading(let heading):
-            let level = min(6, max(1, heading.level + headingLevelOffset))
+            let level = min(6, max(1, heading.level + options.headingLevelOffset))
             var inner = ""
             if let todo = heading.todo {
                 inner += #"<span class="\#(todo.lowercased()) \#(todo)">\#(todo)</span> "#
@@ -75,16 +116,28 @@ public struct OrgHTMLTreeRenderer: Sendable {
             return backend == "html" ? raw + "\n" : ""
 
         case .figure(let figure):
+            guard let tag = imageTag(figure, caption: figure.caption) else {
+                return "<p>" + escapeHTML(figure.alt ?? figure.source) + "</p>\n"
+            }
             // A bare image is a paragraph; a caption or explicit attributes promote it to a
             // <figure>, matching org's exporter.
             guard figure.caption != nil || !figure.attributes.isEmpty else {
-                return "<p>" + imageTag(figure, caption: nil, &notes) + "</p>\n"
+                return "<p>" + tag + "</p>\n"
             }
-            var html = "<figure>" + imageTag(figure, caption: figure.caption, &notes)
+            var html = "<figure>" + tag
             if let caption = figure.caption {
                 notes.figureNumber += 1
                 html += #"<figcaption><span class="figure-number">Figure \#(notes.figureNumber): </span>"#
                     + renderInline(caption, &notes) + "</figcaption>"
+            }
+            return html + "</figure>\n"
+
+        case .captioned(let name, let caption, let content):
+            let idAttribute = name.map { #" id="\#(escapeHTMLAttribute($0))""# } ?? ""
+            var html = #"<figure class="org-block"\#(idAttribute)>"# + "\n"
+            html += self.element(content, &notes)
+            if let caption {
+                html += "<figcaption>" + renderInline(caption, &notes) + "</figcaption>\n"
             }
             return html + "</figure>\n"
 
@@ -162,9 +215,12 @@ public struct OrgHTMLTreeRenderer: Sendable {
         return html + "</table>\n"
     }
 
-    private func imageTag(_ figure: OrgFigure, caption: [OrgObject]?, _ notes: inout FootnoteNumbering) -> String {
+    /// The `<img>` for a figure, or nil when the source cannot be resolved to a safe URL —
+    /// in which case the caller falls back to text rather than pointing at something unsafe.
+    private func imageTag(_ figure: OrgFigure, caption: [OrgObject]?) -> String? {
+        guard let source = imageSource(figure.source) else { return nil }
         let alt = figure.alt ?? caption.map { plainText($0) } ?? ""
-        var html = #"<img src="\#(escapeHTMLAttribute(figure.source))" alt="\#(escapeHTMLAttribute(alt))""#
+        var html = #"<img src="\#(source)" alt="\#(escapeHTMLAttribute(alt))""#
         for (key, value) in figure.attributes where key != "alt" {
             html += " \(escapeHTMLAttribute(key))=\"\(escapeHTMLAttribute(value))\""
         }
@@ -185,7 +241,8 @@ public struct OrgHTMLTreeRenderer: Sendable {
             case .verbatim(let text), .code(let text): html += "<code>" + escapeHTML(text) + "</code>"
             case .superscript(let children): html += "<sup>" + renderInline(children, &notes) + "</sup>"
             case .lineBreak: html += "<br>"
-            case .image(let figure): html += imageTag(figure, caption: nil, &notes)
+            case .image(let figure):
+                html += imageTag(figure, caption: nil) ?? escapeHTML(figure.alt ?? figure.source)
             case .timestamp(let stamp):
                 let cssClass = stamp.active ? "timestamp" : "timestamp inactive"
                 func time(_ machine: String, _ display: String) -> String {
@@ -200,20 +257,17 @@ public struct OrgHTMLTreeRenderer: Sendable {
                 let number = notes.number(for: label, inline: inline)
                 html += ##"<sup class="footnote-ref"><a id="fnr-\##(number)" href="#fn-\##(number)">\##(number)</a></sup>"##
             case .link(let link):
-                let href = escapeHTMLAttribute(hrefValue(link.target))
-                let text = link.description.map { renderInline($0, &notes) } ?? escapeHTML(displayValue(link.target))
-                html += #"<a href="\#(href)">\#(text)</a>"#
+                let text = link.description.map { renderInline($0, &notes) }
+                    ?? escapeHTML(displayValue(link.target))
+                // An unsafe or unresolvable target degrades to its text, never a bad anchor.
+                if let href = href(for: link.target) {
+                    html += #"<a href="\#(href)">\#(text)</a>"#
+                } else {
+                    html += text
+                }
             }
         }
         return html
-    }
-
-    private func hrefValue(_ target: OrgLinkTarget) -> String {
-        switch target {
-        case .external(let url): return url
-        case .file(let path): return path
-        case .id(let identifier): return "#\(identifier)"
-        }
     }
 
     private func displayValue(_ target: OrgLinkTarget) -> String {

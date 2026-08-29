@@ -74,6 +74,15 @@ extension OrgParser {
                 continue
             }
 
+            // Bare email autolink, at a word boundary so `a.b@c.d` is not matched mid-token.
+            if isWordCharacter(chars[i]), i == 0 || !isEmailBoundaryCharacter(chars[i - 1]),
+               let email = scanEmail(chars, from: i) {
+                flushPlain()
+                objects.append(email.object)
+                i = email.next
+                continue
+            }
+
             // Emphasis: *bold* /italic/ _underline_ +strike+ =verbatim= ~code~
             if let marker = emphasisMarker(chars[i]), boundaryBefore(chars, i),
                let span = scanEmphasis(chars, from: i, marker: chars[i]) {
@@ -183,13 +192,18 @@ extension OrgParser {
     private static func makeLinkObject(target rawTarget: String, description: String?) -> OrgObject {
         let target = rawTarget.hasPrefix("file:") ? String(rawTarget.dropFirst(5)) : rawTarget
 
-        // A description that is itself an image makes the image the link's content.
+        // A description that is itself an image makes the image the link's content — the
+        // build-badge form. It arrives bracket-wrapped from `[[dest][[img]]]`, so unwrap any
+        // balanced brackets before deciding.
         if let description {
-            let inner = description.hasPrefix("[[") && description.hasSuffix("]]")
-                ? String(description.dropFirst(2).dropLast(2)) : description
+            var inner = description
+            while inner.hasPrefix("["), inner.hasSuffix("]"), inner.count > 2 {
+                inner = String(inner.dropFirst().dropLast())
+            }
+            let wasWrapped = inner != description
             let imageSource = inner.hasPrefix("file:") ? String(inner.dropFirst(5)) : inner
-            if isImagePath(imageSource), inner != description || inner.hasPrefix("file:")
-                || inner.hasPrefix("http://") || inner.hasPrefix("https://") {
+            if isImagePath(imageSource),
+               wasWrapped || inner.hasPrefix("file:") || inner.hasPrefix("http://") || inner.hasPrefix("https://") {
                 return .link(OrgLink(target: linkTarget(target),
                                      description: [.image(OrgFigure(source: imageSource))]))
             }
@@ -270,6 +284,24 @@ extension OrgParser {
         var url = String(rest[match.range])
         while let last = url.last, ".,;:!?".contains(last) { url.removeLast() }
         return (.link(OrgLink(target: .external(url), description: nil)), start + url.count)
+    }
+
+    /// Characters that keep an email from starting here, mirroring the shipped renderer's
+    /// `(?<![\w.%+\-])` guard.
+    private static func isEmailBoundaryCharacter(_ c: Character) -> Bool {
+        c.isLetter || c.isNumber || c == "_" || c == "." || c == "%" || c == "+" || c == "-"
+    }
+
+    private static func scanEmail(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
+        let rest = String(chars[start...])
+        guard let match = rest.firstMatch(of: /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/) else {
+            return nil
+        }
+        let address = String(rest[match.range])
+        // A trailing character that cannot end an address belongs to the sentence, not the link.
+        guard !address.hasSuffix("."), !address.hasSuffix("-") else { return nil }
+        return (.link(OrgLink(target: .external("mailto:\(address)"),
+                              description: [.text(address)])), start + address.count)
     }
 
     private static func scanSuperscript(_ chars: [Character], from start: Int) -> (body: String, next: Int)? {

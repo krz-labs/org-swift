@@ -4,8 +4,10 @@ A dependency-free Swift library that renders a practical subset of
 [org-mode](https://orgmode.org) to sanitized HTML. Pure Foundation — no
 SwiftUI, WebKit, UIKit, or third-party packages.
 
-Extracted from the hand-rolled renderer in the Hutch iOS client so it can be
-shared across apps.
+Originally extracted from the hand-rolled renderer in the Hutch iOS client so it
+could be shared across apps, and since rebuilt around an element tree: org is
+parsed once into a document model, and each output format walks it. See
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Supported syntax
 

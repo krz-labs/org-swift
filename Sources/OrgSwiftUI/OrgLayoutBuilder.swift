@@ -184,8 +184,7 @@ struct OrgLayoutBuilder {
                     styled.font = .body.bold()
                     return styled
                 },
-                paragraphs: item.content.map { text($0, &notes) },
-                sublist: item.sublist.map { listLayout($0, &notes) }
+                blocks: item.content.flatMap { block($0, &notes) }
             ))
         }
         return OrgListLayout(kind: list.kind, items: items)

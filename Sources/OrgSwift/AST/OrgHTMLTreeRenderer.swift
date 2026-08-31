@@ -143,8 +143,8 @@ public struct OrgHTMLTreeRenderer {
                 if let term = item.term {
                     html += "<dt>" + renderInline(term, &notes) + "</dt>\n"
                 }
-                if let first = item.content.first {
-                    html += "<dd>" + renderInline(first, &notes) + "</dd>\n"
+                if !item.content.isEmpty {
+                    html += "<dd>" + renderItemContent(item, &notes) + "</dd>\n"
                 }
             }
             return html + "</dl>\n"
@@ -161,17 +161,27 @@ public struct OrgHTMLTreeRenderer {
                 case .partial: html += "<code>[-]</code> "
                 }
             }
-            if item.content.count <= 1 {
-                html += renderInline(item.content.first ?? [], &notes)
-            } else {
-                html += item.content.map { "<p>" + renderInline($0, &notes) + "</p>" }.joined(separator: "\n")
-            }
-            if let sublist = item.sublist {
-                html += "\n" + renderList(sublist, &notes)
-            }
+            html += renderItemContent(item, &notes)
             html += "</li>\n"
         }
         return html + "</\(tag)>\n"
+    }
+
+    /// A list item's body. A lone paragraph renders bare inside the `<li>`; two or more get
+    /// their own `<p>`, matching org's exporter. Anything that is not a paragraph — a nested
+    /// list, a source block, a table — renders as the block it is, in source order.
+    private func renderItemContent(_ item: OrgListItem, _ notes: inout OrgFootnotes) -> String {
+        let wrapParagraphs = item.paragraphs.count > 1
+        var parts: [String] = []
+        for child in item.content {
+            if case .paragraph(let objects) = child {
+                let text = renderInline(objects, &notes)
+                parts.append(wrapParagraphs ? "<p>" + text + "</p>" : text)
+            } else {
+                parts.append(element(child, &notes))
+            }
+        }
+        return parts.joined(separator: "\n")
     }
 
     private func renderTable(_ table: OrgTable, _ notes: inout OrgFootnotes) -> String {

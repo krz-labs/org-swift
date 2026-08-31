@@ -320,49 +320,22 @@ public enum OrgParser {
         else if head.hasPrefix("[X] ") || head.hasPrefix("[x] ") { checkbox = .on; head = String(head.dropFirst(4)) }
         else if head.hasPrefix("[-] ") { checkbox = .partial; head = String(head.dropFirst(4)) }
 
+        // `term :: definition` splits on the item's first line only, as org requires.
+        var term: [OrgObject]?
+        if kind == .description, let range = head.range(of: " :: ") {
+            term = parseInline(String(head[..<range.lowerBound]))
+            head = String(head[range.upperBound...])
+        }
+
+        // The item's body is outdented to column 0 and parsed as a document of its own, so an
+        // item holds whatever a document holds — several paragraphs, a nested list, a source
+        // block, a table — in source order.
         let rest = Array(lines.dropFirst())
         let childIndent = rest.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             .map(leadingWidth).min() ?? 0
-        let outdented = rest.map { dropLeading($0, childIndent) }
+        let body = ([head] + rest.map { dropLeading($0, childIndent) }).joined(separator: "\n")
 
-        var paragraphs: [String] = []
-        var currentParagraph = [head]
-        var sublistLines: [String] = []
-        var inSublist = false
-
-        func flush() {
-            let joined = currentParagraph.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-            if !joined.isEmpty { paragraphs.append(joined) }
-            currentParagraph = []
-        }
-
-        for line in outdented {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if isListMarkerLine(line) || inSublist {
-                if !inSublist { flush() }
-                inSublist = true
-                sublistLines.append(line)
-            } else if trimmed.isEmpty {
-                flush()
-            } else {
-                currentParagraph.append(trimmed)
-            }
-        }
-        flush()
-
-        var term: [OrgObject]?
-        var content = paragraphs
-        if kind == .description, let first = paragraphs.first, let range = first.range(of: " :: ") {
-            term = parseInline(String(first[..<range.lowerBound]))
-            content[0] = String(first[range.upperBound...])
-        }
-
-        return OrgListItem(
-            checkbox: checkbox,
-            term: term,
-            content: content.map(parseInline),
-            sublist: sublistLines.isEmpty ? nil : buildList(sublistLines)
-        )
+        return OrgListItem(checkbox: checkbox, term: term, content: parse(body).elements)
     }
 
     // MARK: - Helpers

@@ -56,6 +56,7 @@ private let expectations: [String: Expectation] = [
     "footnote": .matches,
     "headings": .matches,
     "images": .matches,
+    "listblocks": .matches,
     "lists": .matches,
     "minimal": .matches,
     "outofscope": .diverges("out-of-scope constructs; #+INCLUDE and drawers leak — orgo may differ here too"),

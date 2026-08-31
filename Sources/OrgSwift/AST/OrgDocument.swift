@@ -93,17 +93,22 @@ public struct OrgListItem: Sendable, Equatable {
     public var checkbox: OrgCheckbox?
     /// The term of a description-list item (`term :: definition`).
     public var term: [OrgObject]?
-    /// The item's own content: one paragraph normally, several for a multi-paragraph item.
-    public var content: [[OrgObject]]
-    /// A nested list, when the item has one.
-    public var sublist: OrgList?
+    /// The item's body, in document order. Usually one paragraph, but an item may hold any
+    /// block element — a nested list, a source block, a table — so this is a block sequence
+    /// rather than a list of paragraphs.
+    public var content: [OrgElement]
 
     public init(checkbox: OrgCheckbox? = nil, term: [OrgObject]? = nil,
-                content: [[OrgObject]], sublist: OrgList? = nil) {
+                content: [OrgElement]) {
         self.checkbox = checkbox
         self.term = term
         self.content = content
-        self.sublist = sublist
+    }
+
+    /// The item's paragraphs, ignoring any other block it carries. Used where only prose is
+    /// meaningful — the `<dd>` of a description list, an item's plain-text reduction.
+    public var paragraphs: [[OrgObject]] {
+        content.compactMap { if case .paragraph(let objects) = $0 { objects } else { nil } }
     }
 }
 

@@ -5,7 +5,11 @@ import Foundation
 /// The point of the prototype: this produces the same shape of output as the shipped
 /// single-pass ``OrgRenderer``, but from a parsed tree rather than from source, so a second
 /// renderer (see ``OrgAttributedStringRenderer``) can share the parse instead of re-deriving it.
-public struct OrgHTMLTreeRenderer: Sendable {
+///
+/// Not `Sendable`: it holds a ``CodeHighlighter``, and a real one wraps a thread-confined
+/// engine (Highlightr's JavaScriptCore context, say). Sending the renderer across isolation
+/// domains would call that engine off its thread. Make one where you render.
+public struct OrgHTMLTreeRenderer {
     /// The same options the shipped ``OrgRenderer`` takes, so this renderer is a drop-in for it.
     public var options: OrgRenderOptions
     public var highlighter: CodeHighlighter

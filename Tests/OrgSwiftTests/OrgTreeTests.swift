@@ -165,6 +165,25 @@ struct ASTRendererTests {
         #expect(notes.notes.map(\.label) == ["b", "a"])
     }
 
+    /// Emphasis nests in org, and the HTML renderer nests it (`<strong>b <em>i</em></strong>`).
+    /// Assigning the intent over the whole range instead of merging would flatten the inner
+    /// one away.
+    @Test
+    func nestedEmphasisKeepsBothIntents() {
+        let attributed = OrgAttributedStringRenderer().inline(
+            OrgParser.parseInline("*bold /italic/ tail*")
+        )
+        func intent(_ text: String) -> InlinePresentationIntent? {
+            attributed.runs.first { String(attributed[$0.range].characters).contains(text) }?
+                .inlinePresentationIntent
+        }
+        #expect(intent("bold")?.contains(.stronglyEmphasized) == true)
+        #expect(intent("italic")?.contains(.stronglyEmphasized) == true)
+        #expect(intent("italic")?.contains(.emphasized) == true)
+        // The outer run is bold only.
+        #expect(intent("bold")?.contains(.emphasized) == false)
+    }
+
     @Test
     func attributedStringCarriesRolesForNonStandardIntents() {
         let objects = OrgParser.parseInline("x^2 and <2024-01-15 Mon>")

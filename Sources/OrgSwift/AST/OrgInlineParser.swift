@@ -142,13 +142,19 @@ extension OrgParser {
 
     private static func scanEmphasis(_ chars: [Character], from start: Int, marker: Character)
         -> (body: String, next: Int)? {
+        // org's border rule: the body may not begin with whitespace, so an opener followed by
+        // a space is not an opener at all.
+        guard start + 1 < chars.count, !chars[start + 1].isWhitespace else { return nil }
+
         var j = start + 1
         var body = ""
         while j < chars.count {
-            if chars[j] == marker {
+            // The body may not end with whitespace either — which is what makes the closer of
+            // `=ssh.mode = "system"=` the last `=` and not the middle one.
+            if chars[j] == marker, let last = body.last, !last.isWhitespace {
                 // The closer must end the run or be followed by space/punctuation.
                 let after = j + 1 < chars.count ? chars[j + 1] : " "
-                if !body.isEmpty, after.isWhitespace || ".,;:!?)]}'\"".contains(after) || j + 1 == chars.count {
+                if after.isWhitespace || ".,;:!?)]}'\"".contains(after) || j + 1 == chars.count {
                     return (body, j + 1)
                 }
             }

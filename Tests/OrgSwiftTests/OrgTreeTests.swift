@@ -323,6 +323,27 @@ struct OrgRenderOptionsTests {
         #expect(without.contains("<p>Body.</p>"))
     }
 
+    /// org's border rule: an emphasis body may not begin or end with whitespace. Without the
+    /// trailing half, `=ssh.mode = "system"=` closed at the middle `=` and rendered as two
+    /// verbatim spans with the quoted value loose between them.
+    @Test
+    func emphasisBodyCannotBeginOrEndWithWhitespace() {
+        let objects = OrgParser.parseInline(#"=ssh.mode = "system"= to run"#)
+        let verbatims = objects.compactMap { object -> String? in
+            if case .verbatim(let text) = object { return text } else { return nil }
+        }
+        #expect(verbatims == [#"ssh.mode = "system""#])
+
+        // A leading space means the marker never opens.
+        #expect(OrgParser.parseInline("= not verbatim=") == [.text("= not verbatim=")])
+
+        // The ordinary cases still work.
+        #expect(OrgParser.parseInline("=plain=") == [.verbatim("plain")])
+        let bold = OrgParser.parseInline("*bold* and *two words*")
+        #expect(bold.contains(.bold([.text("bold")])))
+        #expect(bold.contains(.bold([.text("two words")])))
+    }
+
     @Test
     func rejectsUnsafeSchemes() {
         let html = OrgRenderer.renderToHTML("[[javascript:alert(1)][click]]")

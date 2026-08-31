@@ -11,6 +11,7 @@ import SwiftUI
 struct OrgLayoutBuilder {
     var options: OrgRenderOptions
     var styler: OrgCodeStyler
+    var keywords: OrgKeywordStyle
 
     private var inline: OrgInlineStyler { OrgInlineStyler(options: options) }
     private var resolver: OrgURLResolver { OrgURLResolver(options: options) }
@@ -42,7 +43,7 @@ struct OrgLayoutBuilder {
             var title = AttributedString()
             if let todo = heading.todo {
                 var keyword = AttributedString(todo + " ")
-                keyword.foregroundColor = todo == "DONE" ? .green : .orange
+                keyword.foregroundColor = keywords.color(for: todo)
                 title += keyword
             }
             if let priority = heading.priority {

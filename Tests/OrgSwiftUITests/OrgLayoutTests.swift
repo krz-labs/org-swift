@@ -179,6 +179,28 @@ struct OrgLayoutTests {
         #expect(layout("#+begin_export latex\n\\emph{hi}\n#+end_export").blocks.isEmpty)
     }
 
+    /// Every run carries a font, not only the emphasised ones. A plain heading run with no
+    /// font would inherit the surrounding view's and render at body size.
+    @Test
+    func everyRunCarriesItsBlockFont() {
+        guard case .heading(let title, _) = layout("* Plain heading").blocks.first else {
+            Issue.record("expected a heading"); return
+        }
+        #expect(title.runs.allSatisfy { $0.font != nil })
+        #expect(title.runs.contains { $0.font == Font.system(.title, design: .default).bold() })
+
+        // Same for the blocks that render at a non-body style.
+        guard case .table(let table) = layout("| a |\n|---|\n| b |").blocks.first else {
+            Issue.record("expected a table"); return
+        }
+        #expect(table.rows.allSatisfy { $0.cells.allSatisfy { cell in
+            cell.text.runs.allSatisfy { $0.font != nil }
+        } })
+
+        let notes = layout("Claim[fn:a]\n\n[fn:a] note").footnotes
+        #expect(notes.first?.text.runs.allSatisfy { $0.font != nil } == true)
+    }
+
     /// Emphasis nests, and the styler turns intents into fonts rather than dropping them.
     @Test
     func inlineStylingCarriesNestedEmphasis() {

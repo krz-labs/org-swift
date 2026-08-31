@@ -4,17 +4,27 @@ OrgSwift parses org into an element tree and renders that tree. Parsing happens 
 output format is a walk over the result.
 
 ```
-Sources/OrgSwift/
+Sources/OrgSwift/                     Foundation only
   AST/
     OrgDocument.swift                 the element tree
     OrgParser.swift                   source → OrgDocument      (blocks)
     OrgInlineParser.swift             text   → [OrgObject]      (inlines)
     OrgHTMLTreeRenderer.swift         OrgDocument → HTML
     OrgAttributedStringRenderer.swift [OrgObject] → AttributedString
+    OrgFootnotes.swift                document-wide numbering, shared by renderers
+    OrgURLResolver.swift              typed target → safe URL, shared by renderers
   OrgRenderer.swift                   the public entry point, plus OrgRenderOptions
   Escaping.swift, Links.swift, …      shared helpers: escaping, URL sanitising and
                                       repository-relative resolution, line predicates
   Skeleton.swift                      the HTML → semantic-skeleton reduction used by tests
+
+Sources/OrgSwiftUI/                   depends on OrgSwift
+  OrgView.swift                       the public entry point
+  OrgLayout.swift                     the display model
+  OrgLayoutBuilder.swift              OrgDocument → OrgLayout
+  OrgInlineStyler.swift               [OrgObject] → styled AttributedString
+  OrgBlockView.swift, OrgListView.swift, OrgTableView.swift
+  OrgCodeStyler.swift                 the app's syntax highlighter, as a protocol
 ```
 
 `OrgRenderer.renderToHTML` is a thin façade over `OrgParser.parse` + `OrgHTMLTreeRenderer`.
@@ -29,7 +39,12 @@ format would have meant re-deriving the parse rather than reusing it.
 
 With a tree, `OrgAttributedStringRenderer` is roughly 140 lines and shares the parse
 entirely. It is **Foundation-only** — no SwiftUI — so it works server-side, in a CLI,
-anywhere; a SwiftUI layer would sit on top of it for the inline runs inside each block.
+anywhere. `OrgSwiftUI` sits on top of it for the inline runs inside each block, and is a
+separate product so callers who want HTML never import SwiftUI.
+
+Three renderers now share one parse, one URL resolver (`OrgURLResolver`) and one footnote
+numbering (`OrgFootnotes`), both `package`-scoped. That sharing is the point: a link that
+resolves in HTML resolves natively, and note 1 is note 1 in both.
 
 The types mirror orgo's `model.rs` — `OrgElement`/`OrgObject` against orgo's
 `Element`/`Object`, `OrgTableRow.{cells,rule}` against `TableRow::{Cells,Rule}`, the same
@@ -70,10 +85,33 @@ text. orgo applies the `--` rule to both bracket kinds, requiring only that the 
 on activeness, so the new behaviour is the more correct one. It is asserted directly in
 `joinsInactiveTimestampRanges`.
 
+## OrgSwiftUI
+
+`OrgView(source, options:styler:)` renders org as native SwiftUI: selectable text, Dynamic
+Type, VoiceOver, and no web view.
+
+The walk runs **off `body`**, in a `.task` keyed to the source, producing an `OrgLayout` the
+views then render as pure layout. Three things force that. Footnote numbering is sequential
+and document-wide, so it cannot happen in a `@ViewBuilder`. Syntax highlighting is expensive
+and must not re-run per layout pass. And SwiftUI re-initialises views freely, so `init` is
+not a safe place either.
+
+Tables are the interesting part: `Grid`/`GridRow` with `.gridColumnAlignment()` set on the
+first row and inherited down, wrapped in a horizontal `ScrollView` for phone-width overflow.
+`OrgTable` already carried the rows, the rule position and the per-column alignments.
+
+Syntax highlighting arrives through `OrgCodeStyler`, the native counterpart to
+`CodeHighlighter` — returning `AttributedString` where the other returns HTML. Keeping it a
+protocol is what lets the package stay dependency-free.
+
+One behaviour deliberately differs from HTML. An image source that will not resolve to an
+**absolute** URL degrades to its alt text: HTML may emit a relative `src` for a document base
+URL to resolve, and a view has no base, so a relative source is unloadable.
+
+Not covered natively: `#+BEGIN_EXPORT html` passes through verbatim in HTML and has nowhere
+to go in a view, so it renders as the literal block it is.
+
 ## Next
 
-A SwiftUI renderer belongs in a **separate product** depending on this one, so the parser and
-HTML renderer stay Foundation-only and callers who want HTML never import SwiftUI. Tables are
-the interesting part: `Grid`/`GridRow` with `.gridColumnAlignment()`, wrapped in a horizontal
-`ScrollView` for phone-width overflow — the approach MarkdownUI uses. `OrgTable` already
-carries the rows, the rule position, and the per-column alignments that needs.
+The corpus measures HTML only. Tree-level conformance would let `OrgLayout` be measured
+against the same goldens instead of only its own unit tests.

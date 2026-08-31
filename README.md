@@ -1,8 +1,11 @@
 # OrgSwift
 
 A dependency-free Swift library that renders a practical subset of
-[org-mode](https://orgmode.org) to sanitized HTML. Pure Foundation — no
-SwiftUI, WebKit, UIKit, or third-party packages.
+[org-mode](https://orgmode.org). Two products:
+
+- **`OrgSwift`** — org to sanitized HTML or `AttributedString`. Pure Foundation,
+  no SwiftUI, WebKit, UIKit, or third-party packages.
+- **`OrgSwiftUI`** — org to native SwiftUI views, no web view involved.
 
 Originally extracted from the hand-rolled renderer in the Hutch iOS client so it
 could be shared across apps, and since rebuilt around an element tree: org is
@@ -57,6 +60,34 @@ let html = OrgRenderer.renderToHTML(
 
 `./images/badge.svg` then resolves to
 `https://git.sr.ht/~ccleberg/Hutch/blob/HEAD/images/badge.svg`.
+
+### Native SwiftUI
+
+`OrgSwiftUI` renders the same parse as views rather than HTML — selectable text,
+Dynamic Type, and VoiceOver, without a `WKWebView`.
+
+```swift
+import OrgSwiftUI
+
+OrgView(orgSource, options: options)
+```
+
+`OrgRenderOptions` means the same thing here, so links and images resolve exactly
+as they do in HTML. An image whose source will not resolve to an *absolute* URL
+shows its alt text instead: HTML can lean on a document base URL, a view cannot.
+
+Syntax highlighting for `#+begin_src` blocks is the app's to supply, which is what
+keeps this package dependency-free:
+
+```swift
+struct Highlighter: OrgCodeStyler {
+    func highlighted(code: String, language: String?) -> AttributedString? {
+        // nil means "show it as plain monospaced text"
+    }
+}
+
+OrgView(orgSource, options: options, styler: Highlighter())
+```
 
 ### Title and heading level
 

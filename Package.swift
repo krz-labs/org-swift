@@ -8,13 +8,20 @@ let package = Package(
         .iOS(.v16)
     ],
     products: [
-        .library(name: "OrgSwift", targets: ["OrgSwift"])
+        .library(name: "OrgSwift", targets: ["OrgSwift"]),
+        .library(name: "OrgSwiftUI", targets: ["OrgSwiftUI"])
     ],
     targets: [
         .target(
             name: "OrgSwift",
             swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]
         ),
-        .testTarget(name: "OrgSwiftTests", dependencies: ["OrgSwift"])
+        .target(
+            name: "OrgSwiftUI",
+            dependencies: ["OrgSwift"],
+            swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]
+        ),
+        .testTarget(name: "OrgSwiftTests", dependencies: ["OrgSwift"]),
+        .testTarget(name: "OrgSwiftUITests", dependencies: ["OrgSwiftUI"])
     ]
 )

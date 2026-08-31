@@ -34,38 +34,26 @@ public struct OrgAttributedStringRenderer: Sendable {
                 result += AttributedString(text)
 
             case .bold(let children):
-                var part = inline(children, &notes)
-                part.inlinePresentationIntent = .stronglyEmphasized
-                result += part
+                result += applying(.stronglyEmphasized, to: inline(children, &notes))
 
             case .italic(let children):
-                var part = inline(children, &notes)
-                part.inlinePresentationIntent = .emphasized
-                result += part
+                result += applying(.emphasized, to: inline(children, &notes))
 
             // Underline and strikethrough have no Foundation-portable attribute (the
             // underlineStyle/strikethroughStyle keys live in the UIKit/AppKit scopes), so they
             // travel as roles the UI layer applies.
             case .underline(let children):
-                var part = inline(children, &notes)
-                part.orgRole = .underline
-                result += part
+                result += applying(.underline, to: inline(children, &notes))
 
             case .strikeThrough(let children):
-                var part = inline(children, &notes)
-                part.orgRole = .strikeThrough
-                result += part
+                result += applying(.strikeThrough, to: inline(children, &notes))
 
             case .verbatim(let text), .code(let text):
-                var part = AttributedString(text)
-                part.inlinePresentationIntent = .code
-                result += part
+                result += applying(.code, to: AttributedString(text))
 
             case .superscript(let children):
                 // No portable superscript attribute; mark it so a UI layer can raise it.
-                var part = inline(children, &notes)
-                part.orgRole = .superscript
-                result += part
+                result += applying(.superscript, to: inline(children, &notes))
 
             case .lineBreak:
                 result += AttributedString("\n")
@@ -93,6 +81,32 @@ public struct OrgAttributedStringRenderer: Sendable {
                 }
                 result += part
             }
+        }
+        return result
+    }
+
+    // MARK: - Nesting
+
+    /// Add an intent to every run, keeping intents the children already carry. Assigning
+    /// over the whole range instead would flatten `*bold /italic/*` to bold alone.
+    private func applying(
+        _ intent: InlinePresentationIntent, to string: AttributedString
+    ) -> AttributedString {
+        var result = string
+        for range in result.runs.map(\.range) {
+            result[range].inlinePresentationIntent =
+                (result[range].inlinePresentationIntent ?? []).union(intent)
+        }
+        return result
+    }
+
+    /// Mark runs that carry no role yet. A role is a single slot, so the innermost — the more
+    /// specific — wins; org nests two role-bearing markups (`_+both+_`) rarely enough that a
+    /// set is not worth the public API.
+    private func applying(_ role: OrgRole, to string: AttributedString) -> AttributedString {
+        var result = string
+        for range in result.runs.map(\.range) where result[range][OrgRoleAttribute.self] == nil {
+            result[range][OrgRoleAttribute.self] = role
         }
         return result
     }

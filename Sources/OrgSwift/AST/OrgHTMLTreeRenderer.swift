@@ -16,10 +16,10 @@ public struct OrgHTMLTreeRenderer: Sendable {
     }
 
     public func render(_ document: OrgDocument) -> String {
-        var footnotes = FootnoteNumbering(document: document)
+        var footnotes = OrgFootnotes(document: document)
         var html = metadataHeader(document)
         html += document.elements.map { element($0, &footnotes) }.joined()
-        html += footnotes.renderSection(self)
+        html += renderFootnoteSection(&footnotes)
         return html
     }
 
@@ -42,29 +42,12 @@ public struct OrgHTMLTreeRenderer: Sendable {
 
     // MARK: - URL resolution
 
-    /// Resolve a link target to a safe `href`, or nil when it cannot be made safe.
-    ///
-    /// Because the tree keeps targets typed, resolution is a renderer concern applied to the
-    /// `.file` case only — no resolver closure has to be threaded through the parse.
-    private func href(for target: OrgLinkTarget) -> String? {
-        switch target {
-        case .id(let identifier):
-            return sanitizedReadmeLinkURLString("#\(identifier)")
-        case .external(let url):
-            return sanitizedReadmeLinkURLString(url)
-        case .file(let path):
-            return sanitizedReadmeLinkURLString(options.linkURLResolver()?(path) ?? path)
-        }
-    }
-
-    /// Resolve an image source to a safe `src`, or nil when it cannot be made safe.
-    private func imageSource(_ source: String) -> String? {
-        sanitizedReadmeImageURLString(options.imageURLResolver()?(source) ?? source)
-    }
+    /// Link and image resolution is shared with the other renderers; see ``OrgURLResolver``.
+    private var resolver: OrgURLResolver { OrgURLResolver(options: options) }
 
     // MARK: - Blocks
 
-    private func element(_ element: OrgElement, _ notes: inout FootnoteNumbering) -> String {
+    private func element(_ element: OrgElement, _ notes: inout OrgFootnotes) -> String {
         switch element {
         case .heading(let heading):
             let level = min(6, max(1, heading.level + options.headingLevelOffset))
@@ -149,7 +132,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
         }
     }
 
-    private func renderList(_ list: OrgList, _ notes: inout FootnoteNumbering) -> String {
+    private func renderList(_ list: OrgList, _ notes: inout OrgFootnotes) -> String {
         if list.kind == .description {
             var html = "<dl>\n"
             for item in list.items {
@@ -187,7 +170,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
         return html + "</\(tag)>\n"
     }
 
-    private func renderTable(_ table: OrgTable, _ notes: inout FootnoteNumbering) -> String {
+    private func renderTable(_ table: OrgTable, _ notes: inout OrgFootnotes) -> String {
         var html = "<table>\n"
         var wroteHeader = false
         var inBody = false
@@ -218,7 +201,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
     /// The `<img>` for a figure, or nil when the source cannot be resolved to a safe URL —
     /// in which case the caller falls back to text rather than pointing at something unsafe.
     private func imageTag(_ figure: OrgFigure, caption: [OrgObject]?) -> String? {
-        guard let source = imageSource(figure.source) else { return nil }
+        guard let source = resolver.imageSource(figure.source) else { return nil }
         let alt = figure.alt ?? caption.map { plainText($0) } ?? ""
         var html = #"<img src="\#(source)" alt="\#(escapeHTMLAttribute(alt))""#
         for (key, value) in figure.attributes where key != "alt" {
@@ -229,7 +212,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
 
     // MARK: - Inline
 
-    func renderInline(_ objects: [OrgObject], _ notes: inout FootnoteNumbering) -> String {
+    func renderInline(_ objects: [OrgObject], _ notes: inout OrgFootnotes) -> String {
         var html = ""
         for object in objects {
             switch object {
@@ -258,9 +241,9 @@ public struct OrgHTMLTreeRenderer: Sendable {
                 html += ##"<sup class="footnote-ref"><a id="fnr-\##(number)" href="#fn-\##(number)">\##(number)</a></sup>"##
             case .link(let link):
                 let text = link.description.map { renderInline($0, &notes) }
-                    ?? escapeHTML(displayValue(link.target))
+                    ?? escapeHTML(resolver.displayValue(link.target))
                 // An unsafe or unresolvable target degrades to its text, never a bad anchor.
-                if let href = href(for: link.target) {
+                if let href = resolver.href(for: link.target) {
                     html += #"<a href="\#(href)">\#(text)</a>"#
                 } else {
                     html += text
@@ -268,14 +251,6 @@ public struct OrgHTMLTreeRenderer: Sendable {
             }
         }
         return html
-    }
-
-    private func displayValue(_ target: OrgLinkTarget) -> String {
-        switch target {
-        case .external(let url): return url
-        case .file(let path): return path
-        case .id(let identifier): return identifier
-        }
     }
 
     /// Inline objects reduced to plain text, for an `alt` attribute.
@@ -286,7 +261,7 @@ public struct OrgHTMLTreeRenderer: Sendable {
             case .verbatim(let text), .code(let text): return text
             case .bold(let c), .italic(let c), .underline(let c), .strikeThrough(let c), .superscript(let c):
                 return plainText(c)
-            case .link(let link): return link.description.map { plainText($0) } ?? displayValue(link.target)
+            case .link(let link): return link.description.map { plainText($0) } ?? resolver.displayValue(link.target)
             case .timestamp(let stamp): return stamp.displayValue
             case .image(let figure): return figure.alt ?? ""
             case .footnoteRef, .lineBreak: return ""
@@ -295,47 +270,21 @@ public struct OrgHTMLTreeRenderer: Sendable {
     }
 }
 
-// MARK: - Footnote numbering
+// MARK: - Footnote section
 
-/// Assigns footnote numbers in first-reference order and renders the notes section.
-struct FootnoteNumbering {
-    private var numbers: [String: Int] = [:]
-    private var order: [String] = []
-    /// Reference-style definitions, gathered from the document's `[fn:x] …` lines.
-    private var definitions: [String: [OrgObject]] = [:]
-    /// Inline definitions, gathered from `[fn:x:text]` references as they are rendered.
-    private var inlineDefinitions: [String: [OrgObject]] = [:]
-    var figureNumber = 0
-
-    init(document: OrgDocument) {
-        for element in document.elements {
-            if case .footnoteDefinition(let label, let content) = element {
-                definitions[label] = content
-            }
-        }
-    }
-
-    mutating func number(for label: String, inline: [OrgObject]? = nil) -> Int {
-        if let inline, inlineDefinitions[label] == nil { inlineDefinitions[label] = inline }
-        if let existing = numbers[label] { return existing }
-        let next = order.count + 1
-        numbers[label] = next
-        order.append(label)
-        return next
-    }
-
-    mutating func renderSection(_ renderer: OrgHTMLTreeRenderer) -> String {
-        guard !order.isEmpty else { return "" }
+private extension OrgHTMLTreeRenderer {
+    /// The `<section class="footnotes">` org's exporter puts at the end of a document.
+    func renderFootnoteSection(_ notes: inout OrgFootnotes) -> String {
+        let collected = notes.notes
+        guard !collected.isEmpty else { return "" }
         var html = "<section class=\"footnotes\" aria-label=\"Footnotes\">\n<hr>\n<ol>\n"
-        for label in order {
-            let n = numbers[label] ?? 0
+        for note in collected {
+            let n = note.number
             let back = ##"<a class="footnote-back" href="#fnr-\##(n)" aria-label="Back to reference \##(n)">&#8617;</a>"##
-            // An inline footnote's text sits directly in the item; a reference-style
-            // definition is a paragraph, matching org's exporter.
-            if let inline = inlineDefinitions[label] {
-                html += "<li id=\"fn-\(n)\">\(renderer.renderInline(inline, &self)) \(back)</li>\n"
+            let body = renderInline(note.content, &notes)
+            if note.isInline {
+                html += "<li id=\"fn-\(n)\">\(body) \(back)</li>\n"
             } else {
-                let body = definitions[label].map { renderer.renderInline($0, &self) } ?? ""
                 html += "<li id=\"fn-\(n)\"><p>\(body)</p>\n \(back)</li>\n"
             }
         }

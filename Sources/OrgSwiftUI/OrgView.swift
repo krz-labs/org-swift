@@ -9,14 +9,16 @@ import SwiftUI
 /// ```
 ///
 /// The parse, footnote numbering, URL resolution and syntax highlighting run once off
-/// `body`, in a task keyed to the source, so scrolling and Dynamic Type changes do not
-/// re-derive them. Text is selectable, links open through the environment's `openURL`, and
-/// everything scales with Dynamic Type.
+/// `body`, in a task keyed to the source *and the color scheme*, so scrolling and Dynamic
+/// Type changes do not re-derive them — but switching to dark mode does, because a
+/// ``OrgCodeStyler`` bakes its theme's colors into the text it returns. Text is selectable,
+/// links open through the environment's `openURL`, and everything scales with Dynamic Type.
 public struct OrgView: View {
     private let source: String
     private let options: OrgRenderOptions
     private let styler: OrgCodeStyler
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var layout = OrgLayout()
 
     public init(
@@ -38,11 +40,18 @@ public struct OrgView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
-        .task(id: source) {
+        .task(id: LayoutKey(source: source, colorScheme: colorScheme)) {
             layout = OrgLayoutBuilder(options: options, styler: styler)
                 .layout(OrgParser.parse(source))
         }
     }
+}
+
+/// What the prepared layout depends on. Highlighted code carries baked-in colors, so the
+/// scheme belongs in the key alongside the source.
+private struct LayoutKey: Equatable {
+    var source: String
+    var colorScheme: ColorScheme
 }
 
 /// The notes section org's exporter puts at the end of a document.

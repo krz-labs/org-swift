@@ -28,9 +28,10 @@ struct OrgLayoutBuilder {
     }
 
     private func text(
-        _ objects: [OrgObject], _ notes: inout OrgFootnotes, style: Font.TextStyle = .body
+        _ objects: [OrgObject], _ notes: inout OrgFootnotes,
+        style: Font.TextStyle = .body, bold: Bool = false
     ) -> AttributedString {
-        inline.attributed(objects, &notes, style: style)
+        inline.attributed(objects, &notes, style: style, bold: bold)
     }
 
     /// One element to zero or more blocks. Zero for a footnote definition (it moves to the
@@ -50,7 +51,7 @@ struct OrgLayoutBuilder {
                 title += cookie
             }
             let level = min(6, max(1, heading.level + options.headingLevelOffset))
-            title += text(heading.title, &notes, style: Self.headingStyle(level))
+            title += text(heading.title, &notes, style: Self.headingStyle(level), bold: true)
             for tag in heading.tags {
                 var chip = AttributedString("  \(tag)")
                 chip.foregroundColor = .secondary

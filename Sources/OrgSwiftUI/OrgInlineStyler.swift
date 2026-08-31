@@ -15,8 +15,13 @@ struct OrgInlineStyler {
 
     /// - Parameter style: the text style of the block this run sits in, so emphasis inside a
     ///   heading bolds the heading's font rather than the body font.
+    /// - Parameters:
+    ///   - style: the text style of the block this run sits in, so emphasis inside a heading
+    ///     bolds the heading's font rather than the body font.
+    ///   - bold: forces every run bold, for headings.
     func attributed(
-        _ objects: [OrgObject], _ notes: inout OrgFootnotes, style: Font.TextStyle = .body
+        _ objects: [OrgObject], _ notes: inout OrgFootnotes,
+        style: Font.TextStyle = .body, bold forceBold: Bool = false
     ) -> AttributedString {
         var string = renderer.inline(objects, &notes)
 
@@ -26,7 +31,7 @@ struct OrgInlineStyler {
 
             var textStyle = style
             var monospaced = false
-            var bold = false
+            var bold = forceBold
             var italic = false
 
             if intents.contains(.stronglyEmphasized) { bold = true }
@@ -57,12 +62,13 @@ struct OrgInlineStyler {
                 break
             }
 
-            if bold || italic || monospaced || textStyle != style {
-                var font = Font.system(textStyle, design: monospaced ? .monospaced : .default)
-                if bold { font = font.bold() }
-                if italic { font = font.italic() }
-                string[range].font = font
-            }
+            // Always set the font, never only on modified runs: a run with no emphasis
+            // would otherwise inherit the surrounding view's font and a heading, table cell
+            // or footnote would render at body size.
+            var font = Font.system(textStyle, design: monospaced ? .monospaced : .default)
+            if bold { font = font.bold() }
+            if italic { font = font.italic() }
+            string[range].font = font
         }
         return string
     }

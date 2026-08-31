@@ -19,7 +19,7 @@ public struct PlainCodeHighlighter: CodeHighlighter {
 /// sources are rewritten to `{host}/{owner}/{repositoryName}/blob/{ref}/...`.
 /// When either is nil, relative links are left as-is (and dropped by the
 /// URL-scheme allowlist, which only permits absolute http/https/mailto).
-public struct OrgRenderOptions {
+public struct OrgRenderOptions: Sendable {
     /// Host used to build absolute URLs for repository-relative links.
     public var host: String
     /// Repository owner (e.g. `~ccleberg`). Nil disables relative-link resolution.

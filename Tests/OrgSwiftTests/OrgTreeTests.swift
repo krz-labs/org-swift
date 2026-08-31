@@ -122,6 +122,49 @@ struct ASTRendererTests {
         #expect(linkRun?.link?.absoluteString == "https://example.com")
     }
 
+    /// The native renderer resolves and sanitizes exactly as the HTML one does, so a README
+    /// rendered natively gets the same working links rather than raw relative paths.
+    @Test
+    func attributedStringResolvesRelativeLinksAndRejectsUnsafeOnes() {
+        let renderer = OrgAttributedStringRenderer(options: OrgRenderOptions(
+            host: "gitbay.org",
+            owner: "krz",
+            repositoryName: "org-swift",
+            ref: "HEAD",
+            readmePath: "README.org"
+        ))
+
+        let relative = renderer.inline(OrgParser.parseInline("[[./ARCHITECTURE.md][notes]]"))
+        #expect(relative.runs.first { $0.link != nil }?.link?.absoluteString
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/ARCHITECTURE.md")
+
+        // Without repository context there is nothing to resolve against, so an unsafe
+        // scheme reaches the allowlist and the link degrades to its text — as in HTML.
+        let unsafe = OrgAttributedStringRenderer().inline(OrgParser.parseInline("[[javascript:alert(1)][tap]]"))
+        #expect(String(unsafe.characters) == "tap")
+        #expect(unsafe.runs.allSatisfy { $0.link == nil })
+        #expect(!OrgRenderer.renderToHTML("[[javascript:alert(1)][tap]]").lowercased().contains("javascript:"))
+    }
+
+    /// Footnote numbering is document-wide and order-of-use, and now shared with HTML, so
+    /// both renderers agree on which note is number 1.
+    @Test
+    func attributedStringNumbersFootnotesInReferenceOrder() {
+        let doc = OrgParser.parse("""
+        First[fn:b] then second[fn:a] then first again[fn:b].
+
+        [fn:a] note a
+        [fn:b] note b
+        """)
+        guard case .paragraph(let objects) = doc.elements[0] else {
+            Issue.record("expected a paragraph"); return
+        }
+        var notes = OrgFootnotes(document: doc)
+        let text = String(OrgAttributedStringRenderer().inline(objects, &notes).characters)
+        #expect(text == "First[1] then second[2] then first again[1].")
+        #expect(notes.notes.map(\.label) == ["b", "a"])
+    }
+
     @Test
     func attributedStringCarriesRolesForNonStandardIntents() {
         let objects = OrgParser.parseInline("x^2 and <2024-01-15 Mon>")

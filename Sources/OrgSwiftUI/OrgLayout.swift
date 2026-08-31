@@ -32,12 +32,21 @@ indirect enum OrgBlock: Identifiable {
     case list(OrgListLayout)
     case table(OrgTableLayout)
     case image(source: URL, alt: String, caption: AttributedString?)
+    case badges([OrgBadge])
     case captioned(caption: AttributedString?, blocks: [OrgBlock])
     case rule
 
     /// Positional identity. Blocks are rebuilt wholesale when the source changes, so their
     /// index in the layout is stable for as long as the layout is.
     var id: String { String(describing: self).prefix(64).description }
+}
+
+/// One image in a badge row, with the link it stands for when it has one.
+struct OrgBadge: Identifiable {
+    var source: URL
+    var alt: String
+    var link: URL?
+    var id: URL { source }
 }
 
 struct OrgListLayout {

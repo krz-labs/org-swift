@@ -93,6 +93,9 @@ struct OrgBlockView: View {
                 }
             }
 
+        case .badges(let badges):
+            OrgBadgeRowView(badges: badges)
+
         case .captioned(let caption, let blocks):
             VStack(alignment: .leading, spacing: 4) {
                 OrgBlockListView(blocks: blocks)

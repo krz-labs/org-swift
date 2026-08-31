@@ -240,3 +240,74 @@ struct OrgLayoutTests {
         #expect(fonts.count >= 3)
     }
 }
+
+/// The badge row: a paragraph of nothing but images and image links.
+@MainActor
+struct OrgBadgeRowTests {
+
+    private func blocks(_ source: String) -> [OrgBlock] {
+        OrgLayoutBuilder(options: .init(), styler: PlainOrgCodeStyler(), keywords: .init())
+            .layout(OrgParser.parse(source))
+            .blocks
+    }
+
+    private func badges(_ source: String) -> [OrgBadge]? {
+        guard case .badges(let badges) = blocks(source).first else { return nil }
+        return badges
+    }
+
+    @Test
+    func aLinkWrappingAnImageIsABadge() throws {
+        let row = try #require(badges(
+            "[[https://gitbay.org/krz/gitbay/builds][file:https://gitbay.org/krz/gitbay/badge/build.svg]]"
+        ))
+        #expect(row.count == 1)
+        #expect(row[0].source.absoluteString == "https://gitbay.org/krz/gitbay/badge/build.svg")
+        #expect(row[0].link?.absoluteString == "https://gitbay.org/krz/gitbay/builds")
+    }
+
+    @Test
+    func severalBadgesOnOneLineAreOneRow() throws {
+        let row = try #require(badges("""
+        [[https://example.com/a][file:https://example.com/a.png]] \
+        [[https://example.com/b][file:https://example.com/b.png]]
+        """))
+        #expect(row.count == 2)
+    }
+
+    @Test
+    func anUnlinkedImageIsStillABadgeWhenItSharesTheLine() throws {
+        let row = try #require(badges(
+            "[[https://example.com/a][file:https://example.com/a.png]] [[file:https://example.com/b.png]]"
+        ))
+        #expect(row.count == 2)
+        #expect(row[1].link == nil)
+    }
+
+    @Test
+    func aParagraphWithProseIsNotABadgeRow() {
+        #expect(badges(
+            "Build: [[https://example.com/a][file:https://example.com/a.png]]"
+        ) == nil)
+    }
+
+    @Test
+    func aLinkWithATextDescriptionIsNotABadgeRow() {
+        #expect(badges("[[https://example.com][the builds]]") == nil)
+    }
+
+    /// A lone image on its own line is already a figure, and stays one: a figure carries a
+    /// caption and fills the column, which is right for a diagram and wrong for a badge.
+    @Test
+    func aStandaloneImageStaysAFigure() {
+        if case .image = blocks("[[file:https://example.com/diagram.png]]").first { return }
+        Issue.record("expected a figure block")
+    }
+
+    /// A relative source with no repository to resolve against cannot be made absolute, and
+    /// a badge has no alt-text fallback to degrade to, so the paragraph stays prose.
+    @Test
+    func anUnresolvableSourceIsNotABadgeRow() {
+        #expect(badges("[[https://example.com][file:badge.png]]") == nil)
+    }
+}

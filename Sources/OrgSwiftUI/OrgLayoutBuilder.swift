@@ -62,6 +62,7 @@ struct OrgLayoutBuilder {
             return [.heading(text: title, level: level)]
 
         case .paragraph(let objects):
+            if let badges = badgeRow(objects) { return [.badges(badges)] }
             return [.paragraph(text(objects, &notes))]
 
         case .list(let list):
@@ -108,6 +109,44 @@ struct OrgLayoutBuilder {
         case .footnoteDefinition:
             return []  // collected into the notes section
         }
+    }
+
+    /// A paragraph holding nothing but images and image links is the badge row a README
+    /// opens with. It renders as a row of images at their own size rather than as prose —
+    /// the inline styler can only show an image's alt text, and a figure block would blow a
+    /// 95×20 badge up to the column width.
+    ///
+    /// Anything else in the paragraph, a word of prose included, means it is prose.
+    private func badgeRow(_ objects: [OrgObject]) -> [OrgBadge]? {
+        var badges: [OrgBadge] = []
+        for object in objects {
+            switch object {
+            case .text(let string) where string.trimmingCharacters(in: .whitespaces).isEmpty:
+                continue
+            case .image(let figure):
+                guard let badge = badge(figure, link: nil) else { return nil }
+                badges.append(badge)
+            case .link(let link):
+                guard link.description?.count == 1,
+                      case .image(let figure) = link.description?.first
+                else { return nil }
+                // A badge whose link will not resolve is still a badge; it just is not
+                // tappable.
+                let href = resolver.href(for: link.target).flatMap { URL(string: $0) }
+                guard let badge = badge(figure, link: href) else { return nil }
+                badges.append(badge)
+            default:
+                return nil
+            }
+        }
+        return badges.isEmpty ? nil : badges
+    }
+
+    private func badge(_ figure: OrgFigure, link: URL?) -> OrgBadge? {
+        guard let string = resolver.imageSource(figure.source),
+              let url = URL(string: string), url.scheme != nil
+        else { return nil }
+        return OrgBadge(source: url, alt: figure.alt ?? "", link: link)
     }
 
     /// An image whose source will not resolve to a safe absolute URL degrades to its alt

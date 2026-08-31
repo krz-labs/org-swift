@@ -344,6 +344,34 @@ struct OrgRenderOptionsTests {
         #expect(bold.contains(.bold([.text("two words")])))
     }
 
+    /// The characters org allows around emphasis markers, matched to orgo — which is
+    /// what the conformance corpus is generated from. The set was narrower here, so a
+    /// closer against a dash or a bracket did not close.
+    @Test
+    func emphasisBoundaryCharactersMatchOrgo() {
+        func verbatims(_ text: String) -> [String] {
+            OrgParser.parseInline(text).compactMap {
+                if case .verbatim(let t) = $0 { return t } else { return nil }
+            }
+        }
+        // Newly closing: a dash or an opening bracket after the closer.
+        #expect(verbatims("=verbatim=-adjacent") == ["verbatim"])
+        #expect(verbatims("see =code=[1]") == ["code"])
+        // Newly opening: a dash before the opener.
+        #expect(verbatims("-=code= wrapped") == ["code"])
+
+        // `]` is not a post character in org, so this does not close.
+        #expect(verbatims("=code=] trailing").isEmpty)
+
+        // Which is safe because a link's description is parsed as its own run, so a
+        // closing `]` never actually follows the marker.
+        let link = OrgParser.parseInline("[[https://example.com][=code=]]")
+        guard case .link(let l) = link.first else {
+            Issue.record("expected a link"); return
+        }
+        #expect(l.description ?? [] == [.verbatim("code")])
+    }
+
     @Test
     func rejectsUnsafeSchemes() {
         let html = OrgRenderer.renderToHTML("[[javascript:alert(1)][click]]")

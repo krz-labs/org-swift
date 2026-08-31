@@ -131,10 +131,20 @@ extension OrgParser {
         }
     }
 
-    /// org requires the opening marker to follow whitespace or start the run.
+    /// The character before an opening marker. org allows the start of the run,
+    /// whitespace, or one of `-({'"` — the same set orgo uses, which is what the
+    /// conformance corpus is generated from.
     private static func boundaryBefore(_ chars: [Character], _ i: Int) -> Bool {
-        i == 0 || chars[i - 1].isWhitespace || "([{'\"".contains(chars[i - 1])
+        i == 0 || chars[i - 1].isWhitespace || preChars.contains(chars[i - 1])
     }
+
+    private static let preChars: Set<Character> = ["-", "(", "{", "'", "\""]
+
+    /// The character after a closing marker, likewise from orgo. Note `[` is in the
+    /// set and `]` is not, which looks backwards until you remember a link's
+    /// description is parsed as its own run, so a `]` never follows a closer.
+    private static let postChars: Set<Character> =
+        ["-", ".", ",", ";", ":", "!", "?", ")", "}", "[", "\"", "'"]
 
     private static func isWordCharacter(_ c: Character) -> Bool {
         c.isLetter || c.isNumber
@@ -154,7 +164,7 @@ extension OrgParser {
             if chars[j] == marker, let last = body.last, !last.isWhitespace {
                 // The closer must end the run or be followed by space/punctuation.
                 let after = j + 1 < chars.count ? chars[j + 1] : " "
-                if after.isWhitespace || ".,;:!?)]}'\"".contains(after) || j + 1 == chars.count {
+                if after.isWhitespace || postChars.contains(after) {
                     return (body, j + 1)
                 }
             }

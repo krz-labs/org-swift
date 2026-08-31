@@ -89,6 +89,14 @@ struct Highlighter: OrgCodeStyler {
 OrgView(orgSource, options: options, styler: Highlighter())
 ```
 
+Org's `TODO`/`DONE` keywords default to semantic colors, because a package
+cannot know your palette. Pass your own:
+
+```swift
+OrgView(orgSource, options: options,
+        keywords: OrgKeywordStyle(todo: .gbOK, done: .gbDone))
+```
+
 ### Title and heading level
 
 Two presentation knobs, both defaulting to how Hutch rendered:

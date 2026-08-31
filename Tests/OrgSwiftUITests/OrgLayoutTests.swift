@@ -14,9 +14,11 @@ struct OrgLayoutTests {
     private func layout(
         _ source: String,
         options: OrgRenderOptions = .init(),
-        styler: OrgCodeStyler = PlainOrgCodeStyler()
+        styler: OrgCodeStyler = PlainOrgCodeStyler(),
+        keywords: OrgKeywordStyle = .init()
     ) -> OrgLayout {
-        OrgLayoutBuilder(options: options, styler: styler).layout(OrgParser.parse(source))
+        OrgLayoutBuilder(options: options, styler: styler, keywords: keywords)
+            .layout(OrgParser.parse(source))
     }
 
     private func plain(_ string: AttributedString) -> String { String(string.characters) }
@@ -177,6 +179,31 @@ struct OrgLayoutTests {
     func exportBlocksShowHTMLLiterallyAndDropOtherBackends() {
         #expect(layout("#+begin_export html\n<b>hi</b>\n#+end_export").blocks.count == 1)
         #expect(layout("#+begin_export latex\n\\emph{hi}\n#+end_export").blocks.isEmpty)
+    }
+
+    /// Keyword colors come from the caller. The package defaults to semantic colors rather
+    /// than inventing hues that match no app's palette.
+    @Test
+    func todoKeywordsTakeTheirColorFromTheCaller() {
+        let style = OrgKeywordStyle(todo: .pink, done: .brown)
+
+        guard case .heading(let todo, _) = layout("* TODO Ship it", keywords: style)
+            .blocks.first else {
+            Issue.record("expected a heading"); return
+        }
+        #expect(todo.runs.contains { $0.foregroundColor == .pink })
+
+        guard case .heading(let done, _) = layout("* DONE Shipped", keywords: style)
+            .blocks.first else {
+            Issue.record("expected a heading"); return
+        }
+        #expect(done.runs.contains { $0.foregroundColor == .brown })
+
+        // The default invents nothing.
+        guard case .heading(let plain, _) = layout("* TODO Ship it").blocks.first else {
+            Issue.record("expected a heading"); return
+        }
+        #expect(plain.runs.allSatisfy { $0.foregroundColor != .green && $0.foregroundColor != .orange })
     }
 
     /// Every run carries a font, not only the emphasised ones. A plain heading run with no

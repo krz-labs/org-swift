@@ -25,6 +25,7 @@ Sources/OrgSwiftUI/                   depends on OrgSwift
   OrgInlineStyler.swift               [OrgObject] → styled AttributedString
   OrgBlockView.swift, OrgListView.swift, OrgTableView.swift
   OrgCodeStyler.swift                 the app's syntax highlighter, as a protocol
+  OrgKeywordStyle.swift               the app's colors for TODO/DONE
 ```
 
 `OrgRenderer.renderToHTML` is a thin façade over `OrgParser.parse` + `OrgHTMLTreeRenderer`.
@@ -103,6 +104,11 @@ first row and inherited down, wrapped in a horizontal `ScrollView` for phone-wid
 Syntax highlighting arrives through `OrgCodeStyler`, the native counterpart to
 `CodeHighlighter` — returning `AttributedString` where the other returns HTML. Keeping it a
 protocol is what lets the package stay dependency-free.
+
+Color follows the same principle. Everything the renderer draws uses a semantic color, so it
+inherits the embedding app's appearance; the one place org carries status rather than prose —
+`TODO`/`DONE` — is configurable through `OrgKeywordStyle` and defaults to semantic too. A
+package that picks concrete hues puts colors on screen that match nothing around them.
 
 One behaviour deliberately differs from HTML. An image source that will not resolve to an
 **absolute** URL degrades to its alt text: HTML may emit a relative `src` for a document base

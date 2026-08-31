@@ -17,6 +17,7 @@ public struct OrgView: View {
     private let source: String
     private let options: OrgRenderOptions
     private let styler: OrgCodeStyler
+    private let keywords: OrgKeywordStyle
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var layout = OrgLayout()
@@ -24,11 +25,13 @@ public struct OrgView: View {
     public init(
         _ source: String,
         options: OrgRenderOptions = .init(),
-        styler: OrgCodeStyler = PlainOrgCodeStyler()
+        styler: OrgCodeStyler = PlainOrgCodeStyler(),
+        keywords: OrgKeywordStyle = .init()
     ) {
         self.source = source
         self.options = options
         self.styler = styler
+        self.keywords = keywords
     }
 
     public var body: some View {
@@ -41,7 +44,7 @@ public struct OrgView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
         .task(id: LayoutKey(source: source, colorScheme: colorScheme)) {
-            layout = OrgLayoutBuilder(options: options, styler: styler)
+            layout = OrgLayoutBuilder(options: options, styler: styler, keywords: keywords)
                 .layout(OrgParser.parse(source))
         }
     }

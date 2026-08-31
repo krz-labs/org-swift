@@ -7,11 +7,26 @@ import Foundation
 /// not a second parser. It stays Foundation-only (no SwiftUI), so it is usable anywhere; a
 /// SwiftUI block renderer would sit on top, using this for the inline runs inside each block.
 public struct OrgAttributedStringRenderer: Sendable {
+    /// Resolution options, so repository-relative links resolve exactly as they do in HTML.
+    public var options: OrgRenderOptions
 
-    public init() {}
+    public init(options: OrgRenderOptions = .init()) {
+        self.options = options
+    }
+
+    private var resolver: OrgURLResolver { OrgURLResolver(options: options) }
 
     /// Render one run of inline objects, carrying intents a UI layer can style.
+    ///
+    /// Footnote numbering is document-wide, so a caller rendering a whole document threads
+    /// its own ``OrgFootnotes`` through ``inline(_:_:)``; this overload numbers within the
+    /// run it is given.
     public func inline(_ objects: [OrgObject]) -> AttributedString {
+        var notes = OrgFootnotes(document: OrgDocument())
+        return inline(objects, &notes)
+    }
+
+    package func inline(_ objects: [OrgObject], _ notes: inout OrgFootnotes) -> AttributedString {
         var result = AttributedString()
         for object in objects {
             switch object {
@@ -19,12 +34,12 @@ public struct OrgAttributedStringRenderer: Sendable {
                 result += AttributedString(text)
 
             case .bold(let children):
-                var part = inline(children)
+                var part = inline(children, &notes)
                 part.inlinePresentationIntent = .stronglyEmphasized
                 result += part
 
             case .italic(let children):
-                var part = inline(children)
+                var part = inline(children, &notes)
                 part.inlinePresentationIntent = .emphasized
                 result += part
 
@@ -32,12 +47,12 @@ public struct OrgAttributedStringRenderer: Sendable {
             // underlineStyle/strikethroughStyle keys live in the UIKit/AppKit scopes), so they
             // travel as roles the UI layer applies.
             case .underline(let children):
-                var part = inline(children)
+                var part = inline(children, &notes)
                 part.orgRole = .underline
                 result += part
 
             case .strikeThrough(let children):
-                var part = inline(children)
+                var part = inline(children, &notes)
                 part.orgRole = .strikeThrough
                 result += part
 
@@ -48,7 +63,7 @@ public struct OrgAttributedStringRenderer: Sendable {
 
             case .superscript(let children):
                 // No portable superscript attribute; mark it so a UI layer can raise it.
-                var part = inline(children)
+                var part = inline(children, &notes)
                 part.orgRole = .superscript
                 result += part
 
@@ -60,8 +75,8 @@ public struct OrgAttributedStringRenderer: Sendable {
                 part.orgRole = .timestamp
                 result += part
 
-            case .footnoteRef(let label, _):
-                var part = AttributedString("[\(label)]")
+            case .footnoteRef(let label, let inlineNote):
+                var part = AttributedString("[\(notes.number(for: label, inline: inlineNote))]")
                 part.orgRole = .footnoteReference
                 result += part
 
@@ -71,8 +86,9 @@ public struct OrgAttributedStringRenderer: Sendable {
                 result += part
 
             case .link(let link):
-                var part = link.description.map { inline($0) } ?? AttributedString(displayValue(link.target))
-                if let url = URL(string: hrefValue(link.target)) {
+                var part = link.description.map { inline($0, &notes) }
+                    ?? AttributedString(resolver.displayValue(link.target))
+                if let href = resolver.href(for: link.target), let url = URL(string: href) {
                     part.link = url
                 }
                 result += part
@@ -93,21 +109,6 @@ public struct OrgAttributedStringRenderer: Sendable {
         }
     }
 
-    private func hrefValue(_ target: OrgLinkTarget) -> String {
-        switch target {
-        case .external(let url): return url
-        case .file(let path): return path
-        case .id(let identifier): return "#\(identifier)"
-        }
-    }
-
-    private func displayValue(_ target: OrgLinkTarget) -> String {
-        switch target {
-        case .external(let url): return url
-        case .file(let path): return path
-        case .id(let identifier): return identifier
-        }
-    }
 }
 
 // MARK: - Custom attribute

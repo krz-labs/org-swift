@@ -29,20 +29,15 @@ struct OrgListView: View {
             Text(marker)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                if let checkbox = item.checkbox {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Image(systemName: Self.symbol(for: checkbox))
-                            .foregroundStyle(checkbox == .on ? Color.accentColor : .secondary)
-                            .accessibilityLabel(Self.label(for: checkbox))
-                        paragraphs(item)
-                    }
-                } else {
-                    paragraphs(item)
+            if let checkbox = item.checkbox {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: Self.symbol(for: checkbox))
+                        .foregroundStyle(checkbox == .on ? Color.accentColor : .secondary)
+                        .accessibilityLabel(Self.label(for: checkbox))
+                    body(item)
                 }
-                if let sublist = item.sublist {
-                    OrgListView(list: sublist)
-                }
+            } else {
+                body(item)
             }
         }
     }
@@ -53,21 +48,14 @@ struct OrgListView: View {
             if let term = item.term {
                 Text(term).fixedSize(horizontal: false, vertical: true)
             }
-            paragraphs(item).padding(.leading, 16)
-            if let sublist = item.sublist {
-                OrgListView(list: sublist).padding(.leading, 16)
-            }
+            body(item).padding(.leading, 16)
         }
     }
 
-    private func paragraphs(_ item: OrgListLayout.Item) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(item.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                Text(paragraph)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
+    /// The item's blocks, rendered by the same view the document body uses — a nested list,
+    /// a source block, and a table all come out looking as they would anywhere else.
+    private func body(_ item: OrgListLayout.Item) -> some View {
+        OrgBlockListView(blocks: item.blocks)
     }
 
     private static func symbol(for checkbox: OrgCheckbox) -> String {

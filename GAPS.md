@@ -5,7 +5,7 @@ goldens come from orgo (validated against Emacs `ox-html`). The renderer is run 
 orgo-compatible mode — `OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)` —
 so that only real rendering differences remain.
 
-Of the 12 corpus cases, **11 match orgo exactly** — every case except `outofscope`, which is
+Of the 13 corpus cases, **12 match orgo exactly** — every case except `outofscope`, which is
 `scope: out` in the corpus (deliberately unsupported constructs like `#+INCLUDE`, babel, and
 LaTeX; orgo may also differ there, so it is documentation, not a target). The per-case state
 is recorded in the `expectations` map in `Tests/OrgSwiftTests/ConformanceTests.swift`: a case
@@ -54,6 +54,10 @@ they are presentation policy, not parser capability:
   description lists (`term :: definition` → `<dl>`), and multi-paragraph items (an item's
   paragraphs, separated by blank lines, wrap in `<p>`). A latent link-parser bug that let a
   no-description link swallow a later link's `][` was fixed in passing.
+- **`listblocks`** — a list item's body is a block sequence, not a run of paragraphs, so an
+  item holds a source block, an example, a quote, or a table alongside its prose and its
+  sublist, in source order. Paragraphs wrap in `<p>` only when the item has more than one,
+  matching orgo; blocks follow bare.
 - **`tblfm`** — `^` superscript renders (`N^2` → `N<sup>2</sup>`, `x^{group}` supported).
 - **`blocks`** — example blocks are a bare `<pre>`; `#+BEGIN_EXPORT html` passes through
   verbatim while other export backends are dropped; verse renders as `<p class="verse">`

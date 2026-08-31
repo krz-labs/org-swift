@@ -431,6 +431,37 @@ struct OrgRendererTests {
     }
 
     @Test
+    func listItemHoldsBlockElements() {
+        let html = render("""
+        1. Fork the repository
+        2. Create a new branch:
+           #+begin_src bash
+           git checkout -b my-feature
+           #+end_src
+        3. Open a pull request
+        """)
+        #expect(html.contains("<li>Fork the repository</li>"))
+        #expect(html.contains("<li>Create a new branch:\n<pre>"))
+        #expect(html.contains("git checkout -b my-feature"))
+        #expect(!html.contains("begin_src"))
+    }
+
+    /// A sublist and a block in the same item keep their source order.
+    @Test
+    func listItemKeepsSublistAndBlockInOrder() throws {
+        let html = render("""
+        - outer
+          - inner
+          #+begin_example
+          example text
+          #+end_example
+        """)
+        let sublist = try #require(html.range(of: "<li>inner</li>"))
+        let block = try #require(html.range(of: "example text"))
+        #expect(sublist.lowerBound < block.lowerBound)
+    }
+
+    @Test
     func exportBlockHtmlPassesThroughLatexDropped() {
         let html = render("""
         #+BEGIN_EXPORT html

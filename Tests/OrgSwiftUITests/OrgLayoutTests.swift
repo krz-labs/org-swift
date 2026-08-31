@@ -23,6 +23,18 @@ struct OrgLayoutTests {
 
     private func plain(_ string: AttributedString) -> String { String(string.characters) }
 
+    /// An item's first paragraph, as plain text.
+    private func firstParagraph(_ item: OrgListLayout.Item) -> String {
+        for case .paragraph(let text) in item.blocks { return plain(text) }
+        return ""
+    }
+
+    /// The nested list an item carries, if any.
+    private func sublist(_ item: OrgListLayout.Item) -> OrgListLayout? {
+        for case .list(let list) in item.blocks { return list }
+        return nil
+    }
+
     @Test
     func blocksCoverTheElementTree() {
         let blocks = layout("""
@@ -90,10 +102,31 @@ struct OrgLayoutTests {
             Issue.record("expected a list"); return
         }
         #expect(list.kind == .unordered)
-        #expect(plain(list.items[0].paragraphs[0]) == "outer")
-        let inner = list.items[0].sublist
-        #expect(plain(inner?.items[0].paragraphs[0] ?? "") == "inner")
-        #expect(plain(inner?.items[0].sublist?.items[0].paragraphs[0] ?? "") == "deepest")
+        #expect(firstParagraph(list.items[0]) == "outer")
+        guard let inner = sublist(list.items[0]) else {
+            Issue.record("expected a nested list"); return
+        }
+        #expect(firstParagraph(inner.items[0]) == "inner")
+        #expect(sublist(inner.items[0]).map { firstParagraph($0.items[0]) } == "deepest")
+    }
+
+    /// The native path renders an item's blocks as blocks; before, a `#+begin_src` inside a
+    /// list item came out as literal prose.
+    @Test
+    func listItemBlocksBecomeBlocks() {
+        guard case .list(let list) = layout("""
+        1. Create a new branch:
+           #+begin_src bash
+           git checkout -b my-feature
+           #+end_src
+        """).blocks.first else {
+            Issue.record("expected a list"); return
+        }
+        #expect(firstParagraph(list.items[0]) == "Create a new branch:")
+        guard case .code(let code)? = list.items[0].blocks.last else {
+            Issue.record("expected a code block in the item"); return
+        }
+        #expect(plain(code) == "git checkout -b my-feature")
     }
 
     @Test
@@ -108,7 +141,7 @@ struct OrgLayoutTests {
         }
         #expect(described.kind == .description)
         #expect(plain(described.items[0].term ?? "") == "term")
-        #expect(plain(described.items[0].paragraphs[0]) == "definition")
+        #expect(firstParagraph(described.items[0]) == "definition")
     }
 
     /// Rule rows are structure, not content: they set the header band and then disappear.

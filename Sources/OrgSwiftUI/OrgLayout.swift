@@ -56,8 +56,9 @@ struct OrgListLayout {
     struct Item: Identifiable {
         var checkbox: OrgCheckbox?
         var term: AttributedString?
-        var paragraphs: [AttributedString]
-        var sublist: OrgListLayout?
+        /// The item's body in source order — usually one paragraph, but an item may hold a
+        /// nested list, a source block, or a table.
+        var blocks: [OrgBlock]
         var id = UUID()
     }
 }

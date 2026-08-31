@@ -17,6 +17,7 @@ parsed once into a document model, and each output format walks it. See
 Headings (with trailing `:tags:`), paragraphs, ordered/unordered lists (with
 arbitrary-depth nesting, wrapped lines, and `[ ]`/`[x]`/`[-]` task checkboxes),
 description lists (`term :: definition` → `<dl>`), multi-paragraph list items,
+list items holding block elements (a source block, table, or quote inside an item),
 tables (with `:---:` alignment), `#+begin_src` / `example` / `quote` / `center` /
 `verse` / `export` blocks and `#+begin_<name>` special blocks,
 `#+TITLE`/`#+AUTHOR`/`#+DATE` metadata, `#+CAPTION`/`#+ATTR_HTML`/`#+NAME`

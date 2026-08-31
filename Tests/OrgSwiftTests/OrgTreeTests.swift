@@ -56,9 +56,14 @@ struct ASTParseTests {
             Issue.record("expected a list"); return
         }
         #expect(list.items.count == 2)
-        let inner = list.items[0].sublist
-        #expect(inner != nil)
-        #expect(inner?.items.first?.sublist?.items.count == 1)
+        guard case .list(let inner)? = list.items[0].content.last else {
+            Issue.record("expected a nested list"); return
+        }
+        #expect(inner.items.count == 1)
+        guard case .list(let deepest)? = inner.items[0].content.last else {
+            Issue.record("expected a twice-nested list"); return
+        }
+        #expect(deepest.items.count == 1)
     }
 
     @Test

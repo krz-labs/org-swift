@@ -31,6 +31,9 @@ func sanitizedReadmeImageURLString(_ rawURL: String) -> String? {
     )
 }
 
+/// Returns a plain URL string, not an HTML attribute value — a caller building markup
+/// escapes at the point it interpolates. Escaping here would corrupt the URL for every
+/// other caller: `URL(string:)` on an `&amp;` gets the wrong query.
 private func sanitizeReadmeURLString(
     _ rawURL: String,
     allowedSchemes: Set<String>,
@@ -40,7 +43,7 @@ private func sanitizeReadmeURLString(
     guard !trimmedURL.isEmpty else { return nil }
 
     if allowsFragmentOnly, trimmedURL.hasPrefix("#"), trimmedURL.count > 1 {
-        return escapeHTMLAttribute(trimmedURL)
+        return trimmedURL
     }
 
     if let scheme = URLComponents(string: trimmedURL)?.scheme?.lowercased() {
@@ -48,7 +51,7 @@ private func sanitizeReadmeURLString(
               let sanitizedURL = URLComponents(string: trimmedURL)?.url?.absoluteString else {
             return nil
         }
-        return escapeHTMLAttribute(sanitizedURL)
+        return sanitizedURL
     }
 
     // No scheme → a relative reference (`diagram.png`, `docs/x`). It cannot carry a
@@ -56,7 +59,7 @@ private func sanitizeReadmeURLString(
     // resolver turn these into absolute URLs before they reach here. Reject only the
     // protocol-relative `//host` form, which points off-origin.
     guard !trimmedURL.hasPrefix("//") else { return nil }
-    return escapeHTMLAttribute(trimmedURL)
+    return trimmedURL
 }
 
 // MARK: - Regex Helpers

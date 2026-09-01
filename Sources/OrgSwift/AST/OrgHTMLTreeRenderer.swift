@@ -217,7 +217,7 @@ public struct OrgHTMLTreeRenderer {
     private func imageTag(_ figure: OrgFigure, caption: [OrgObject]?) -> String? {
         guard let source = resolver.imageSource(figure.source) else { return nil }
         let alt = figure.alt ?? caption.map { plainText($0) } ?? ""
-        var html = #"<img src="\#(source)" alt="\#(escapeHTMLAttribute(alt))""#
+        var html = #"<img src="\#(escapeHTMLAttribute(source))" alt="\#(escapeHTMLAttribute(alt))""#
         for (key, value) in figure.attributes where key != "alt" {
             html += " \(escapeHTMLAttribute(key))=\"\(escapeHTMLAttribute(value))\""
         }
@@ -258,7 +258,7 @@ public struct OrgHTMLTreeRenderer {
                     ?? escapeHTML(resolver.displayValue(link.target))
                 // An unsafe or unresolvable target degrades to its text, never a bad anchor.
                 if let href = resolver.href(for: link.target) {
-                    html += #"<a href="\#(href)">\#(text)</a>"#
+                    html += #"<a href="\#(escapeHTMLAttribute(href))">\#(text)</a>"#
                 } else {
                     html += text
                 }

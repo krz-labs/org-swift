@@ -62,6 +62,16 @@ let html = OrgRenderer.renderToHTML(
 `./images/badge.svg` then resolves to
 `https://git.sr.ht/~ccleberg/Hutch/blob/HEAD/images/badge.svg`.
 
+The same resolution is available on its own, for a caller whose README is not org:
+
+```swift
+options.resolvedLinkURL("ARCHITECTURE.md")   // .../blob/HEAD/ARCHITECTURE.md
+options.resolvedImageURL("docs/logo.png")    // .../raw/HEAD/docs/logo.png
+```
+
+Both return a plain URL string, not an HTML attribute value — a caller building
+markup escapes where it interpolates.
+
 ### Native SwiftUI
 
 `OrgSwiftUI` renders the same parse as views rather than HTML — selectable text,

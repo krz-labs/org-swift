@@ -530,4 +530,52 @@ struct OrgRendererTests {
         #expect(html.contains(#"<img src="https://gitbay.org/krz/gitbay/raw/HEAD/docs/logo.png""#))
         #expect(html.contains(#"<a href="https://gitbay.org/krz/gitbay/blob/HEAD/docs/DESIGN.org">the design</a>"#))
     }
+
+    /// The resolver is public so a Markdown README of the same repository resolves its
+    /// relative targets the same way, rather than growing a second implementation.
+    @Test
+    func resolvedURLsAreAvailableToNonOrgCallers() {
+        let options = OrgRenderOptions(
+            host: "gitbay.org",
+            owner: "krz",
+            repositoryName: "org-swift",
+            ref: "HEAD",
+            readmePath: "README.md",
+            imagePathSegment: "raw",
+            linkPathSegment: "blob"
+        )
+        #expect(options.resolvedLinkURL("ARCHITECTURE.md")
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/ARCHITECTURE.md")
+        #expect(options.resolvedLinkURL("./GAPS.md")
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/GAPS.md")
+        #expect(options.resolvedLinkURL("../org-conformance")
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/org-conformance")
+        #expect(options.resolvedLinkURL("/docs/x.md")
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/docs/x.md")
+        #expect(options.resolvedImageURL("docs/logo.png")
+            == "https://gitbay.org/krz/org-swift/raw/HEAD/docs/logo.png")
+
+        // Absolute and fragment targets keep the behavior the org path has.
+        #expect(options.resolvedLinkURL("https://example.com/a") == "https://example.com/a")
+        #expect(options.resolvedLinkURL("#anchor") == "#anchor")
+
+        // A dangerous scheme is not passed through: with a repository configured it is not
+        // an absolute URL, so it is percent-encoded into a repository path and defused.
+        #expect(options.resolvedLinkURL("javascript:alert(1)")
+            == "https://gitbay.org/krz/org-swift/blob/HEAD/javascript%3Aalert(1)")
+        // Without one there is nothing to resolve against, and the scheme allowlist rejects it.
+        #expect(OrgRenderOptions().resolvedLinkURL("javascript:alert(1)") == nil)
+        #expect(OrgRenderOptions().resolvedImageURL("javascript:alert(1)") == nil)
+    }
+
+    /// A resolved URL is a URL, not an HTML attribute: `&` survives for a `URL(string:)`
+    /// caller, and the HTML renderer escapes it where it writes the attribute.
+    @Test
+    func querySeparatorsSurviveResolutionAndAreEscapedInHTML() {
+        let options = OrgRenderOptions(host: "gitbay.org", owner: "krz", repositoryName: "gitbay")
+        #expect(options.resolvedLinkURL("https://example.com/s?a=1&b=2")
+            == "https://example.com/s?a=1&b=2")
+        let html = render("[[https://example.com/s?a=1&b=2][search]]", options: options)
+        #expect(html.contains(#"<a href="https://example.com/s?a=1&amp;b=2">search</a>"#))
+    }
 }

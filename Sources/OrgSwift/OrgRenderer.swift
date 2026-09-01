@@ -69,6 +69,23 @@ public struct OrgRenderOptions: Sendable {
         self.linkPathSegment = linkPathSegment
     }
 
+    /// Resolve a README *link* target to a safe absolute URL string, or nil when it cannot
+    /// be made safe. Absolute `http(s)`/`mailto:` targets and `#fragment`s pass through; a
+    /// repository-relative path resolves against ``readmePath`` under ``linkPathSegment``.
+    ///
+    /// Public because a README is not always org. An app that renders the Markdown README of
+    /// the same repository has the same relative targets to resolve, and resolving them in a
+    /// second place is how two surfaces of one repository drift apart.
+    public func resolvedLinkURL(_ target: String) -> String? {
+        OrgURLResolver(options: self).href(for: .file(normalizeOrgLinkTarget(target)))
+    }
+
+    /// The image counterpart of ``resolvedLinkURL(_:)``, resolving under ``imagePathSegment``.
+    /// Stricter: only `http(s)` sources survive.
+    public func resolvedImageURL(_ source: String) -> String? {
+        OrgURLResolver(options: self).imageSource(normalizeOrgLinkTarget(source))
+    }
+
     func imageURLResolver() -> ((String) -> String?)? {
         guard let owner, let repositoryName else { return nil }
         let host = host

@@ -18,20 +18,28 @@ public struct OrgView: View {
     private let options: OrgRenderOptions
     private let styler: OrgCodeStyler
     private let keywords: OrgKeywordStyle
+    private let textTransform: ((inout AttributedString) -> Void)?
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var layout = OrgLayout()
 
+    /// - Parameter textTransform: runs on each run of prose after styling: paragraphs,
+    ///   headings, list terms, table cells, verse, captions and footnotes, never a code
+    ///   block. Code and verbatim runs carry the `.code` inline presentation intent and
+    ///   links carry `.link`, so a transform can leave them alone. It is not part of the
+    ///   layout key; changing it alone does not re-render.
     public init(
         _ source: String,
         options: OrgRenderOptions = .init(),
         styler: OrgCodeStyler = PlainOrgCodeStyler(),
-        keywords: OrgKeywordStyle = .init()
+        keywords: OrgKeywordStyle = .init(),
+        textTransform: ((inout AttributedString) -> Void)? = nil
     ) {
         self.source = source
         self.options = options
         self.styler = styler
         self.keywords = keywords
+        self.textTransform = textTransform
     }
 
     public var body: some View {
@@ -44,7 +52,8 @@ public struct OrgView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
         .task(id: LayoutKey(source: source, colorScheme: colorScheme)) {
-            layout = OrgLayoutBuilder(options: options, styler: styler, keywords: keywords)
+            layout = OrgLayoutBuilder(options: options, styler: styler, keywords: keywords,
+                                      textTransform: textTransform)
                 .layout(OrgParser.parse(source))
         }
     }

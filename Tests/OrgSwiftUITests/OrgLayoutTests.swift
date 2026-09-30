@@ -343,4 +343,37 @@ struct OrgBadgeRowTests {
     func anUnresolvableSourceIsNotABadgeRow() {
         #expect(badges("[[https://example.com][file:badge.png]]") == nil)
     }
+
+    /// The transform sees each run of prose after styling, with code and links still marked,
+    /// and never sees a code block.
+    @Test
+    func textTransformRunsOnProseOnly() {
+        var seen: [String] = []
+        let blocks = OrgLayoutBuilder(
+            options: .init(), styler: PlainOrgCodeStyler(), keywords: .init(),
+            textTransform: { text in
+                seen.append(String(text.characters))
+                for run in text.runs where run.inlinePresentationIntent?.contains(.code) == true {
+                    text[run.range].foregroundColor = .red
+                }
+            }
+        ).layout(OrgParser.parse("""
+        * Title
+
+        Some =x= here.
+
+        | cell |
+
+        #+begin_src sh
+        echo hi
+        #+end_src
+        """)).blocks
+
+        #expect(seen == ["Title", "Some x here.", "cell"])
+        guard case .paragraph(let text) = blocks[1] else {
+            Issue.record("expected a paragraph")
+            return
+        }
+        #expect(text.runs.contains { $0.foregroundColor == .red && String(text[$0.range].characters) == "x" })
+    }
 }

@@ -138,7 +138,10 @@ public enum OrgParser {
             while index < lines.count {
                 let candidate = lines[index]
                 let candidateTrimmed = candidate.trimmingCharacters(in: .whitespaces)
-                if candidateTrimmed.isEmpty || startsNewConstruct(candidateTrimmed, raw: candidate) { break }
+                // The first line is always taken: nothing above claimed it, and
+                // leaving it would parse the same line forever.
+                if !paragraph.isEmpty,
+                   candidateTrimmed.isEmpty || startsNewConstruct(candidateTrimmed, raw: candidate) { break }
                 paragraph.append(candidateTrimmed)
                 index += 1
             }
@@ -153,7 +156,8 @@ public enum OrgParser {
 
     /// Would this line begin a construct other than the paragraph currently being consumed?
     private static func startsNewConstruct(_ trimmed: String, raw: String) -> Bool {
-        if trimmed.hasPrefix("#+") || trimmed.hasPrefix("#") { return true }
+        // A keyword or a comment; `#12 fixed this` is prose.
+        if trimmed.hasPrefix("#+") || trimmed == "#" || trimmed.hasPrefix("# ") { return true }
         if trimmed.firstMatch(of: /^\*{1,6}\s+/) != nil { return true }
         if isOrgHorizontalRule(trimmed) { return true }
         if isTableLine(trimmed) { return true }

@@ -12,6 +12,7 @@ struct OrgLayoutBuilder {
     var options: OrgRenderOptions
     var styler: OrgCodeStyler
     var keywords: OrgKeywordStyle
+    var textTransform: ((inout AttributedString) -> Void)? = nil
 
     private var inline: OrgInlineStyler { OrgInlineStyler(options: options) }
     private var resolver: OrgURLResolver { OrgURLResolver(options: options) }
@@ -32,7 +33,9 @@ struct OrgLayoutBuilder {
         _ objects: [OrgObject], _ notes: inout OrgFootnotes,
         style: Font.TextStyle = .body, bold: Bool = false
     ) -> AttributedString {
-        inline.attributed(objects, &notes, style: style, bold: bold)
+        var string = inline.attributed(objects, &notes, style: style, bold: bold)
+        textTransform?(&string)
+        return string
     }
 
     /// One element to zero or more blocks. Zero for a footnote definition (it moves to the

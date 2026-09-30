@@ -108,6 +108,16 @@ OrgView(orgSource, options: options,
         keywords: OrgKeywordStyle(todo: .gbOK, done: .gbDone))
 ```
 
+To add links or styling of your own to prose, pass a `textTransform`. It gets each
+styled run of prose, never a code block; code and verbatim runs carry the `.code`
+inline presentation intent and links carry `.link`:
+
+```swift
+OrgView(orgSource, options: options, textTransform: { text in
+    // e.g. link issue references outside code and existing links
+})
+```
+
 ### Title and heading level
 
 Two presentation knobs, both defaulting to how Hutch rendered:

@@ -9,6 +9,28 @@ import Testing
 /// than a second parser. Corpus conformance is gated separately, in `ConformanceTests`.
 struct ASTParseTests {
 
+    @Test(.timeLimit(.minutes(1)))
+    func aHashLineThatIsNotACommentIsAParagraph() {
+        let doc = OrgParser.parse("#12 fixed this\nsee #1")
+        guard case .paragraph(let objects) = doc.elements.first else {
+            Issue.record("expected a paragraph, got \(doc.elements)"); return
+        }
+        #expect(doc.elements.count == 1)
+        #expect(!objects.isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aHashLineEndsNoParagraph() {
+        let doc = OrgParser.parse("see\n#12 for context")
+        #expect(doc.elements.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aCommentStillEndsAParagraph() {
+        let doc = OrgParser.parse("one\n# a comment\ntwo")
+        #expect(doc.elements.count == 2)
+    }
+
     @Test
     func headingCarriesTodoPriorityAndTags() {
         let doc = OrgParser.parse("* TODO [#A] Write the parser :work:rust:")

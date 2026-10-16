@@ -48,11 +48,29 @@ struct OrgMathLayoutTests {
             Issue.record("expected a paragraph"); return
         }
         var drawn = 0
-        _ = orgText(text) { _ in
+        _ = orgText(text) { _, _ in
             drawn += 1
             return Text(verbatim: "·")
         }
         #expect(drawn == 1)
+    }
+
+    @Test func theHookIsToldTheStyleOfTheTextAroundIt() {
+        let blocks = layout("* Heading $x$\n\nbody $y$").blocks
+        var styles: [String: Font.TextStyle] = [:]
+        for block in blocks {
+            let text: AttributedString
+            switch block {
+            case .heading(let heading, _): text = heading
+            case .paragraph(let paragraph): text = paragraph
+            default: continue
+            }
+            _ = orgText(text) { math, style in
+                styles[math.tex] = style
+                return Text(verbatim: "·")
+            }
+        }
+        #expect(styles == ["x": .title, "y": .body])
     }
 
     @Test func orgTextDrawsEachExpression() {
@@ -60,7 +78,7 @@ struct OrgMathLayoutTests {
             Issue.record("expected a paragraph"); return
         }
         var drawn: [String] = []
-        _ = orgText(text) { math in
+        _ = orgText(text) { math, _ in
             drawn.append(math.tex)
             return Text(verbatim: "·")
         }

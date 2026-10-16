@@ -118,6 +118,18 @@ OrgView(orgSource, options: options, textTransform: { text in
 })
 ```
 
+LaTeX fragments (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`, `\begin{…}…\end{…}`) and
+`\begin{…}` blocks parse to `.math` objects and `.latexBlock` elements, found by
+go-org's rules with org's border rule for `$…$`. The HTML and `AttributedString`
+renderers show their source. `OrgView` draws them through `math`, which returns a
+`Text` (an image from a typesetter, say) or nil to keep the source:
+
+```swift
+OrgView(orgSource, options: options, math: { math in
+    typeset(math.tex, display: math.display).map { Text($0) }
+})
+```
+
 ### Title and heading level
 
 Two presentation knobs, both defaulting to how Hutch rendered:

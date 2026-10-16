@@ -66,6 +66,7 @@ struct OrgLayoutBuilder {
 
         case .paragraph(let objects):
             if let badges = badgeRow(objects) { return [.badges(badges)] }
+            if let math = displayMath(objects) { return [.math(math)] }
             return [.paragraph(text(objects, &notes))]
 
         case .list(let list):
@@ -111,7 +112,20 @@ struct OrgLayoutBuilder {
 
         case .footnoteDefinition:
             return []  // collected into the notes section
+
+        case .latexBlock(let raw):
+            return [.math(OrgMath(tex: raw, display: true, source: raw))]
         }
+    }
+
+    /// The one display expression a paragraph holds, `\[…\]` on a line of its own being the
+    /// usual way to write a displayed equation.
+    private func displayMath(_ objects: [OrgObject]) -> OrgMath? {
+        let content = objects.filter {
+            if case .text(let text) = $0 { !text.trimmingCharacters(in: .whitespaces).isEmpty } else { true }
+        }
+        guard content.count == 1, case .math(let math) = content[0], math.display else { return nil }
+        return math
     }
 
     /// A paragraph holding nothing but images and image links is the badge row a README

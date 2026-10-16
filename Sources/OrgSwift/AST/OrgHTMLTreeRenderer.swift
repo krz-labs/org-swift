@@ -131,6 +131,9 @@ public struct OrgHTMLTreeRenderer {
         case .horizontalRule:
             return "<hr>\n"
 
+        case .latexBlock(let raw):
+            return "<pre>\(escapeHTML(raw))</pre>\n"
+
         case .footnoteDefinition:
             return ""  // collected and emitted in the notes section
         }
@@ -238,6 +241,7 @@ public struct OrgHTMLTreeRenderer {
             case .verbatim(let text), .code(let text): html += "<code>" + escapeHTML(text) + "</code>"
             case .superscript(let children): html += "<sup>" + renderInline(children, &notes) + "</sup>"
             case .lineBreak: html += "<br>"
+            case .math(let math): html += escapeHTML(math.source)
             case .image(let figure):
                 html += imageTag(figure, caption: nil) ?? escapeHTML(figure.alt ?? figure.source)
             case .timestamp(let stamp):
@@ -278,6 +282,7 @@ public struct OrgHTMLTreeRenderer {
             case .link(let link): return link.description.map { plainText($0) } ?? resolver.displayValue(link.target)
             case .timestamp(let stamp): return stamp.displayValue
             case .image(let figure): return figure.alt ?? ""
+            case .math(let math): return math.source
             case .footnoteRef, .lineBreak: return ""
             }
         }.joined()

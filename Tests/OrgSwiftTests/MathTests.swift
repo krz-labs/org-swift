@@ -66,6 +66,34 @@ struct MathParseTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func unmatchedBeginLinesParseInLinearTime() {
+        let doc = OrgParser.parse(String(repeating: "\\begin{a}\n", count: 4000))
+        #expect(doc.elements.count == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func unclosedOpenersScanInLinearTime() {
+        for opener in [#"\("#, #"\["#, "$$", "$x ", "[[", "[", "<"] {
+            let text = String(repeating: opener, count: 40_000)
+            let start = Date()
+            #expect(OrgParser.plain(objects(text)) == text.trimmingCharacters(in: .whitespaces), "\(opener)")
+            #expect(Date().timeIntervalSince(start) < 5, "\(opener) took \(Date().timeIntervalSince(start)) s")
+        }
+    }
+
+    @Test func onlyASCIISpaceKeepsDollarsProse() {
+        #expect(objects("$\u{00A0}x$") == [math("\u{00A0}x", false, "$\u{00A0}x$")])
+    }
+
+    @Test func environmentNamesAreASCIIWordCharacters() {
+        #expect(objects(#"\begin{aligné} x \end{aligné}"#) == [.text(#"\begin{aligné} x \end{aligné}"#)])
+    }
+
+    @Test func aStrayEndLineEndsAParagraph() {
+        #expect(OrgParser.parse("text\n\\end{equation}\nmore").elements.count == 2)
+    }
+
     @Test func plainTextAndHTMLShowTheSource() {
         let doc = OrgParser.parse("a $x$ b\n\n\\begin{align}\nx &< y\n\\end{align}")
         #expect(OrgParser.plain(objects("a $x$ b")) == "a $x$ b")

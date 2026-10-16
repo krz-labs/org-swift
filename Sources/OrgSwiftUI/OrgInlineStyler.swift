@@ -62,6 +62,10 @@ struct OrgInlineStyler {
                 break
             }
 
+            if string[range][OrgMathAttribute.self] != nil {
+                string[range][OrgMathStyleAttribute.self] = textStyle
+            }
+
             // Always set the font, never only on modified runs: a run with no emphasis
             // would otherwise inherit the surrounding view's font and a heading, table cell
             // or footnote would render at body size.

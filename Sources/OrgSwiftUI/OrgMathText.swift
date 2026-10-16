@@ -16,17 +16,19 @@ extension EnvironmentValues {
     }
 }
 
-/// A styled run as `Text`, each math run drawn by `math` where it can be. Two identical
-/// expressions side by side share one run, so a run holding its source k times draws k.
+/// A styled run as `Text`, each expression drawn by `math` where it can be. Runs are taken
+/// by their math attribute alone, so an expression a `textTransform` split is still one;
+/// two identical expressions side by side share a range, so one holding its source k times
+/// draws k.
 @MainActor
 func orgText(_ string: AttributedString, math: OrgMathRenderer?) -> Text {
     guard let math, string.runs.contains(where: { $0[OrgMathAttribute.self] != nil }) else {
         return Text(string)
     }
     var result = Text(verbatim: "")
-    for run in string.runs {
-        let piece = AttributedString(string[run.range])
-        guard let expression = run[OrgMathAttribute.self], let drawn = math(expression) else {
+    for (expression, range) in string.runs[OrgMathAttribute.self] {
+        let piece = AttributedString(string[range])
+        guard let expression, let drawn = math(expression) else {
             result = Text("\(result)\(Text(piece))")
             continue
         }

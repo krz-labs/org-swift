@@ -37,6 +37,12 @@ extension OrgParser {
         let chars = Array(text)
         var i = 0
         let lastEnd = lastEnvironmentEnd(text)
+        // A closer that is missing once is missing for every later opener of its kind.
+        var missing: Set<String> = []
+        func noteMissing<T>(_ closer: String) -> T? {
+            missing.insert(closer)
+            return nil
+        }
 
         func flushPlain() {
             if !plain.isEmpty { objects.append(.text(plain)); plain = "" }
@@ -45,7 +51,7 @@ extension OrgParser {
         while i < chars.count {
             // Bracket links: [[target]] or [[target][description]]
             if chars[i] == "[", i + 1 < chars.count, chars[i + 1] == "[",
-               let link = scanLink(chars, from: i) {
+               !missing.contains("]]"), let link = scanLink(chars, from: i) ?? noteMissing("]]") {
                 flushPlain()
                 objects.append(link.object)
                 i = link.next
@@ -53,7 +59,7 @@ extension OrgParser {
             }
 
             // LaTeX fragments: $…$, $$…$$, \(…\), \[…\], \begin{…}…\end{…}
-            if chars[i] == "$" || chars[i] == "\\", let math = scanMath(chars, from: i, lastEnd: lastEnd) {
+            if chars[i] == "$" || chars[i] == "\\", let math = scanMath(chars, from: i, lastEnd: lastEnd, missing: &missing) {
                 if case .text(let text) = math.object {
                     plain += text
                 } else {
@@ -260,6 +266,7 @@ extension OrgParser {
     }
 
     private static func scanFootnote(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
+        guard chars[start...].starts(with: "[fn:") else { return nil }
         let rest = String(chars[start...])
         guard let match = rest.firstMatch(of: /^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]/) else { return nil }
         let label = String(match.1)
@@ -275,7 +282,8 @@ extension OrgParser {
         var j = start + 1
         var body = ""
         while j < chars.count, chars[j] != closing {
-            if chars[j] == "\n" { return nil }
+            // No timestamp is this long; stopping here keeps a run of brackets linear.
+            if chars[j] == "\n" || body.count > 64 { return nil }
             body.append(chars[j]); j += 1
         }
         guard j < chars.count else { return nil }
@@ -309,7 +317,10 @@ extension OrgParser {
     }
 
     private static func scanBareURL(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
-        let rest = String(chars[start...])
+        // Matched on the word alone, after a cheap prefix test: copying the rest of the run
+        // at every `h` made long text quadratic.
+        guard chars[start...].starts(with: "http") else { return nil }
+        let rest = String(chars[start..<(chars[start...].firstIndex(where: \.isWhitespace) ?? chars.count)])
         guard let match = rest.firstMatch(of: /^https?:\/\/[^\s<>()\[\]]+/) else { return nil }
         var url = String(rest[match.range])
         while let last = url.last, ".,;:!?".contains(last) { url.removeLast() }
@@ -323,7 +334,11 @@ extension OrgParser {
     }
 
     private static func scanEmail(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
-        let rest = String(chars[start...])
+        // An address needs its @ after a run of local-part characters; anything else is
+        // refused before the rest of the run is copied.
+        let local = chars[start...].prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || "._%+-".contains($0)) })
+        guard !local.isEmpty, start + local.count < chars.count, chars[start + local.count] == "@" else { return nil }
+        let rest = String(chars[start..<(chars[start...].firstIndex(where: \.isWhitespace) ?? chars.count)])
         guard let match = rest.firstMatch(of: /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/) else {
             return nil
         }
@@ -338,7 +353,8 @@ extension OrgParser {
     /// anywhere later in the run. A `$…$` whose body starts or ends with a space is consumed
     /// but stays prose, org's rule for keeping "$5 and $10" a sentence.
     private static func scanMath(
-        _ chars: [Character], from start: Int, lastEnd: (offset: Int, name: String)?
+        _ chars: [Character], from start: Int, lastEnd: (offset: Int, name: String)?,
+        missing: inout Set<String>
     ) -> (object: OrgObject, next: Int)? {
         guard start + 2 < chars.count else { return nil }
         let opener: String
@@ -351,11 +367,17 @@ extension OrgParser {
         }
         let closer = ["$$": "$$", "$": "$", #"\("#: #"\)"#, #"\["#: #"\]"#][opener]!
         let body = start + opener.count
-        guard let close = firstIndex(of: Array(closer), in: chars, from: body) else { return nil }
+        guard !missing.contains(closer) else { return nil }
+        guard let close = firstIndex(of: Array(closer), in: chars, from: body) else {
+            missing.insert(closer)
+            return nil
+        }
         let tex = String(chars[body..<close])
         let source = opener + tex + closer
         let next = close + closer.count
-        if opener == "$", tex.first?.isWhitespace != false || tex.last?.isWhitespace != false {
+        // The server's border test, which is ASCII space only: a no-break space is TeX.
+        let space: Set<Character> = [" ", "\t", "\n", "\r"]
+        if opener == "$", tex.first.map(space.contains) != false || tex.last.map(space.contains) != false {
             return (.text(source), next)
         }
         let display = opener != "$" && opener != #"\("#
@@ -369,7 +391,7 @@ extension OrgParser {
     ) -> (object: OrgObject, next: Int)? {
         guard let lastEnd, lastEnd.offset > start,
               Array(chars[start...].prefix(7)) == Array(#"\begin{"#) else { return nil }
-        let name = chars[(start + 7)...].prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" })
+        let name = chars[(start + 7)...].prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "_" })
         guard !name.isEmpty, start + 7 + name.count < chars.count, chars[start + 7 + name.count] == "}",
               String(name) == lastEnd.name else { return nil }
         let closer = Array(#"\end{"# + String(name) + "}")
@@ -387,7 +409,7 @@ extension OrgParser {
     private static func firstIndex(of needle: [Character], in chars: [Character], from start: Int) -> Int? {
         guard !needle.isEmpty, chars.count >= needle.count, start <= chars.count - needle.count else { return nil }
         for i in start...(chars.count - needle.count) where chars[i] == needle[0] {
-            if Array(chars[i..<(i + needle.count)]) == needle { return i }
+            if (1..<needle.count).allSatisfy({ chars[i + $0] == needle[$0] }) { return i }
         }
         return nil
     }

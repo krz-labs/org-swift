@@ -39,6 +39,22 @@ struct OrgMathLayoutTests {
         #expect(marked == [OrgMath(tex: "x", display: false, source: "$x$")])
     }
 
+    @Test func anExpressionSplitByATransformDrawsOnce() {
+        let builder = OrgLayoutBuilder(options: .init(), styler: PlainOrgCodeStyler(), keywords: .init(),
+                                       textTransform: { text in
+            if let range = text.range(of: "#1") { text[range].link = URL(string: "https://x.test/1") }
+        })
+        guard case .paragraph(let text) = builder.layout(OrgParser.parse("a $x#1y$ b")).blocks.first else {
+            Issue.record("expected a paragraph"); return
+        }
+        var drawn = 0
+        _ = orgText(text) { _ in
+            drawn += 1
+            return Text(verbatim: "·")
+        }
+        #expect(drawn == 1)
+    }
+
     @Test func orgTextDrawsEachExpression() {
         guard case .paragraph(let text) = layout("$x$$x$ and $y$").blocks.first else {
             Issue.record("expected a paragraph"); return

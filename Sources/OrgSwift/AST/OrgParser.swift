@@ -14,6 +14,7 @@ public enum OrgParser {
             .replacingOccurrences(of: "\r", with: "\n")
             .components(separatedBy: "\n")
         var index = 0
+        let latexEnds = latexEndLines(lines)
         var pendingCaption: String?
         var pendingName: String?
         var pendingAttrs: [(key: String, value: String)] = []
@@ -134,7 +135,7 @@ public enum OrgParser {
             }
 
             // A LaTeX block: \begin{name} alone on its line, through the matching \end{name}.
-            if let (raw, next) = parseLatexBlock(lines, from: index) {
+            if let (raw, next) = parseLatexBlock(lines, from: index, ends: latexEnds) {
                 append(.latexBlock(raw))
                 index = next
                 flushPending()
@@ -149,7 +150,9 @@ public enum OrgParser {
                 // The first line is always taken: nothing above claimed it, and
                 // leaving it would parse the same line forever.
                 if !paragraph.isEmpty,
-                   candidateTrimmed.isEmpty || startsNewConstruct(candidateTrimmed, raw: candidate) { break }
+                   candidateTrimmed.isEmpty || startsNewConstruct(candidateTrimmed, raw: candidate)
+                    || latexEnd(candidateTrimmed) != nil
+                    || latexBlockEnd(lines, from: index, ends: latexEnds) != nil { break }
                 paragraph.append(candidateTrimmed)
                 index += 1
             }
@@ -171,7 +174,6 @@ public enum OrgParser {
         if isTableLine(trimmed) { return true }
         if orgFootnoteDefinition(in: trimmed) != nil { return true }
         if isListMarkerLine(trimmed), !isIndentedContinuationLine(raw) { return true }
-        if latexBegin(trimmed) != nil { return true }
         return false
     }
 
@@ -179,24 +181,46 @@ public enum OrgParser {
 
     /// The environment a `\begin{name}` line opens, as go-org's lexer reads it (any case).
     private static func latexBegin(_ trimmed: String) -> String? {
-        trimmed.firstMatch(of: /^\\begin\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
+        guard trimmed.hasPrefix("\\") else { return nil }
+        return trimmed.firstMatch(of: /^\\begin\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
     }
 
-    private static func parseLatexBlock(_ lines: [String], from start: Int) -> (String, Int)? {
-        let opener = lines[start]
-        guard let name = latexBegin(opener.trimmingCharacters(in: .whitespaces)) else { return nil }
-        let indent = leadingWidth(opener)
-        var raw = [dropLeading(opener, indent)]
-        for index in (start + 1)..<lines.count {
-            let line = lines[index]
-            raw.append(dropLeading(line, min(indent, leadingWidth(line))))
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let end = trimmed.firstMatch(of: /^\\end\{([^}]+)\}$/.ignoresCase()),
-               String(end.1).lowercased() == name {
-                return (raw.joined(separator: "\n"), index + 1)
-            }
+    /// The environment a `\end{name}` line closes. Like go-org's, it ends a paragraph
+    /// whether or not a block is open.
+    private static func latexEnd(_ trimmed: String) -> String? {
+        guard trimmed.hasPrefix("\\") else { return nil }
+        return trimmed.firstMatch(of: /^\\end\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
+    }
+
+    /// Each environment's `\end{name}` lines, in order, found in one pass so an opener
+    /// looks its closer up rather than scanning to the end of the document.
+    private static func latexEndLines(_ lines: [String]) -> [String: [Int]] {
+        var ends: [String: [Int]] = [:]
+        for (index, line) in lines.enumerated() {
+            if let name = latexEnd(line.trimmingCharacters(in: .whitespaces)) { ends[name, default: []].append(index) }
         }
-        return nil
+        return ends
+    }
+
+    /// The line closing the block a `\begin{name}` line at `start` opens, if one follows.
+    private static func latexBlockEnd(_ lines: [String], from start: Int, ends: [String: [Int]]) -> Int? {
+        guard let name = latexBegin(lines[start].trimmingCharacters(in: .whitespaces)),
+              let candidates = ends[name] else { return nil }
+        var low = 0, high = candidates.count
+        while low < high {
+            let mid = (low + high) / 2
+            if candidates[mid] <= start { low = mid + 1 } else { high = mid }
+        }
+        return low < candidates.count ? candidates[low] : nil
+    }
+
+    private static func parseLatexBlock(
+        _ lines: [String], from start: Int, ends: [String: [Int]]
+    ) -> (String, Int)? {
+        guard let end = latexBlockEnd(lines, from: start, ends: ends) else { return nil }
+        let indent = leadingWidth(lines[start])
+        let raw = lines[start...end].map { dropLeading($0, min(indent, leadingWidth($0))) }
+        return (raw.joined(separator: "\n"), end + 1)
     }
 
     // MARK: - Heading

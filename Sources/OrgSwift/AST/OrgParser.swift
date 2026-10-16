@@ -133,6 +133,14 @@ public enum OrgParser {
                 continue
             }
 
+            // A LaTeX block: \begin{name} alone on its line, through the matching \end{name}.
+            if let (raw, next) = parseLatexBlock(lines, from: index) {
+                append(.latexBlock(raw))
+                index = next
+                flushPending()
+                continue
+            }
+
             // Paragraph: consume until a blank line or a line that starts another construct.
             var paragraph: [String] = []
             while index < lines.count {
@@ -163,7 +171,32 @@ public enum OrgParser {
         if isTableLine(trimmed) { return true }
         if orgFootnoteDefinition(in: trimmed) != nil { return true }
         if isListMarkerLine(trimmed), !isIndentedContinuationLine(raw) { return true }
+        if latexBegin(trimmed) != nil { return true }
         return false
+    }
+
+    // MARK: - LaTeX block
+
+    /// The environment a `\begin{name}` line opens, as go-org's lexer reads it (any case).
+    private static func latexBegin(_ trimmed: String) -> String? {
+        trimmed.firstMatch(of: /^\\begin\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
+    }
+
+    private static func parseLatexBlock(_ lines: [String], from start: Int) -> (String, Int)? {
+        let opener = lines[start]
+        guard let name = latexBegin(opener.trimmingCharacters(in: .whitespaces)) else { return nil }
+        let indent = leadingWidth(opener)
+        var raw = [dropLeading(opener, indent)]
+        for index in (start + 1)..<lines.count {
+            let line = lines[index]
+            raw.append(dropLeading(line, min(indent, leadingWidth(line))))
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let end = trimmed.firstMatch(of: /^\\end\{([^}]+)\}$/.ignoresCase()),
+               String(end.1).lowercased() == name {
+                return (raw.joined(separator: "\n"), index + 1)
+            }
+        }
+        return nil
     }
 
     // MARK: - Heading

@@ -51,6 +51,9 @@ public indirect enum OrgElement: Sendable, Equatable {
     case captioned(name: String?, caption: [OrgObject]?, content: OrgElement)
     case horizontalRule
     case footnoteDefinition(label: String, content: [OrgObject])
+    /// `\begin{…}` and its `\end{…}` on lines of their own, with everything between: display
+    /// math, as org's exporter reads it.
+    case latexBlock(String)
 }
 
 public struct OrgHeading: Sendable, Equatable {
@@ -196,6 +199,22 @@ public indirect enum OrgObject: Sendable, Equatable {
     case timestamp(OrgTimestamp)
     case superscript([OrgObject])
     case lineBreak
+    /// A LaTeX fragment: `$…$`, `$$…$$`, `\(…\)`, `\[…\]` or an inline `\begin{…}…\end{…}`.
+    case math(OrgMath)
+}
+
+/// TeX to typeset. `source` is the fragment as written, delimiters included, for a renderer
+/// with no typesetter to show; an environment's `tex` is its whole source.
+public struct OrgMath: Sendable, Hashable {
+    public var tex: String
+    public var display: Bool
+    public var source: String
+
+    public init(tex: String, display: Bool, source: String) {
+        self.tex = tex
+        self.display = display
+        self.source = source
+    }
 }
 
 public struct OrgLink: Sendable, Equatable {

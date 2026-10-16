@@ -7,6 +7,7 @@ import SwiftUI
 /// hangs beside it — wrapped lines line up under the text, not under the bullet.
 struct OrgListView: View {
     let list: OrgListLayout
+    @Environment(\.orgMath) private var math
     /// Ordered numbering restarts at each nesting level, as in org.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -46,7 +47,7 @@ struct OrgListView: View {
     private func descriptionItem(_ item: OrgListLayout.Item) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let term = item.term {
-                Text(term).fixedSize(horizontal: false, vertical: true)
+                orgText(term, math: math).fixedSize(horizontal: false, vertical: true)
             }
             body(item).padding(.leading, 16)
         }

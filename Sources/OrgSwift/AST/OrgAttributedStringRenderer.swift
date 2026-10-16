@@ -58,6 +58,11 @@ public struct OrgAttributedStringRenderer: Sendable {
             case .lineBreak:
                 result += AttributedString("\n")
 
+            case .math(let math):
+                var part = AttributedString(math.source)
+                part[OrgMathAttribute.self] = math
+                result += part
+
             case .timestamp(let stamp):
                 var part = AttributedString(stamp.displayValue)
                 part.orgRole = .timestamp
@@ -144,9 +149,17 @@ public enum OrgRoleAttribute: AttributedStringKey {
     public static let name = "orgRole"
 }
 
+/// The expression a run's text is the source of. A UI layer with a typesetter draws it in
+/// place of the text.
+public enum OrgMathAttribute: AttributedStringKey {
+    public typealias Value = OrgMath
+    public static let name = "orgMath"
+}
+
 public extension AttributeScopes {
     struct OrgAttributes: AttributeScope {
         public let orgRole: OrgRoleAttribute
+        public let orgMath: OrgMathAttribute
     }
     var org: OrgAttributes.Type { OrgAttributes.self }
 }

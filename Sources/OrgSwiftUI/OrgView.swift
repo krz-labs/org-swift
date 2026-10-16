@@ -19,6 +19,7 @@ public struct OrgView: View {
     private let styler: OrgCodeStyler
     private let keywords: OrgKeywordStyle
     private let textTransform: ((inout AttributedString) -> Void)?
+    private let math: OrgMathRenderer?
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var layout = OrgLayout()
@@ -27,19 +28,24 @@ public struct OrgView: View {
     ///   headings, list terms, table cells, verse, captions and footnotes, never a code
     ///   block. Code and verbatim runs carry the `.code` inline presentation intent and
     ///   links carry `.link`, so a transform can leave them alone. It is not part of the
-    ///   layout key; changing it alone does not re-render.
+    ///   layout key; changing it alone does not re-render. A math run carries
+    ///   ``OrgMathAttribute`` over its source text.
+    /// - Parameter math: draws each LaTeX fragment and block; nil, or a nil result, shows
+    ///   the source as written.
     public init(
         _ source: String,
         options: OrgRenderOptions = .init(),
         styler: OrgCodeStyler = PlainOrgCodeStyler(),
         keywords: OrgKeywordStyle = .init(),
-        textTransform: ((inout AttributedString) -> Void)? = nil
+        textTransform: ((inout AttributedString) -> Void)? = nil,
+        math: OrgMathRenderer? = nil
     ) {
         self.source = source
         self.options = options
         self.styler = styler
         self.keywords = keywords
         self.textTransform = textTransform
+        self.math = math
     }
 
     public var body: some View {
@@ -50,6 +56,7 @@ public struct OrgView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.orgMath, math)
         .textSelection(.enabled)
         .task(id: LayoutKey(source: source, colorScheme: colorScheme)) {
             layout = OrgLayoutBuilder(options: options, styler: styler, keywords: keywords,
@@ -69,6 +76,7 @@ private struct LayoutKey: Equatable {
 /// The notes section org's exporter puts at the end of a document.
 struct OrgFootnotesView: View {
     let footnotes: [OrgFootnote]
+    @Environment(\.orgMath) private var math
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -79,7 +87,7 @@ struct OrgFootnotesView: View {
                         .font(.footnote)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    Text(note.text)
+                    orgText(note.text, math: math)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

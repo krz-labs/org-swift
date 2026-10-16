@@ -18,16 +18,17 @@ struct OrgBlockListView: View {
 
 struct OrgBlockView: View {
     let block: OrgBlock
+    @Environment(\.orgMath) private var math
 
     var body: some View {
         switch block {
         case .heading(let text, let level):
-            Text(text)
+            orgText(text, math: math)
                 .padding(.top, level <= 2 ? 8 : 2)
                 .fixedSize(horizontal: false, vertical: true)
 
         case .paragraph(let text):
-            Text(text)
+            orgText(text, math: math)
                 .fixedSize(horizontal: false, vertical: true)
 
         case .code(let code):
@@ -60,7 +61,7 @@ struct OrgBlockView: View {
             // Verse keeps its line breaks; that is the whole point of the block.
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line).fixedSize(horizontal: false, vertical: true)
+                    orgText(line, math: math).fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -89,7 +90,7 @@ struct OrgBlockView: View {
                 }
                 .accessibilityLabel(alt)
                 if let caption {
-                    Text(caption).foregroundStyle(.secondary)
+                    orgText(caption, math: math).foregroundStyle(.secondary)
                 }
             }
 
@@ -100,12 +101,15 @@ struct OrgBlockView: View {
             VStack(alignment: .leading, spacing: 4) {
                 OrgBlockListView(blocks: blocks)
                 if let caption {
-                    Text(caption).foregroundStyle(.secondary)
+                    orgText(caption, math: math).foregroundStyle(.secondary)
                 }
             }
 
         case .rule:
             Divider()
+
+        case .math(let expression):
+            OrgMathBlockView(math: expression)
         }
     }
 }

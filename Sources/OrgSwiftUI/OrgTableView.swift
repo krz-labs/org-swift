@@ -7,6 +7,7 @@ import SwiftUI
 /// one cell per column, so it is set on the first row and inherited down.
 struct OrgTableView: View {
     let table: OrgTableLayout
+    @Environment(\.orgMath) private var math
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -31,7 +32,7 @@ struct OrgTableView: View {
     private func cell(_ row: OrgTableLayout.Row, column: Int, isHeader: Bool) -> some View {
         // Org tolerates ragged rows; a missing cell is empty, not a crash.
         let text = column < row.cells.count ? row.cells[column].text : AttributedString()
-        Text(text)
+        orgText(text, math: math)
             .fontWeight(isHeader ? .semibold : .regular)
             .multilineTextAlignment(Self.textAlignment(table.alignment(column: column)))
             .fixedSize(horizontal: false, vertical: true)

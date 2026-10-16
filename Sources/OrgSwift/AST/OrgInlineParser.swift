@@ -24,6 +24,7 @@ extension OrgParser {
                 }
             case .image(let figure): return figure.alt ?? ""
             case .timestamp(let stamp): return stamp.displayValue
+            case .math(let math): return math.source
             case .footnoteRef, .lineBreak: return ""
             }
         }.joined()
@@ -35,6 +36,7 @@ extension OrgParser {
         var plain = ""
         let chars = Array(text)
         var i = 0
+        let lastEnd = lastEnvironmentEnd(text)
 
         func flushPlain() {
             if !plain.isEmpty { objects.append(.text(plain)); plain = "" }
@@ -47,6 +49,18 @@ extension OrgParser {
                 flushPlain()
                 objects.append(link.object)
                 i = link.next
+                continue
+            }
+
+            // LaTeX fragments: $…$, $$…$$, \(…\), \[…\], \begin{…}…\end{…}
+            if chars[i] == "$" || chars[i] == "\\", let math = scanMath(chars, from: i, lastEnd: lastEnd) {
+                if case .text(let text) = math.object {
+                    plain += text
+                } else {
+                    flushPlain()
+                    objects.append(math.object)
+                }
+                i = math.next
                 continue
             }
 
@@ -318,6 +332,64 @@ extension OrgParser {
         guard !address.hasSuffix("."), !address.hasSuffix("-") else { return nil }
         return (.link(OrgLink(target: .external("mailto:\(address)"),
                               description: [.text(address)])), start + address.count)
+    }
+
+    /// A LaTeX fragment, found as go-org finds one: the first closing pair after the opener,
+    /// anywhere later in the run. A `$…$` whose body starts or ends with a space is consumed
+    /// but stays prose, org's rule for keeping "$5 and $10" a sentence.
+    private static func scanMath(
+        _ chars: [Character], from start: Int, lastEnd: (offset: Int, name: String)?
+    ) -> (object: OrgObject, next: Int)? {
+        guard start + 2 < chars.count else { return nil }
+        let opener: String
+        switch (chars[start], chars[start + 1]) {
+        case ("$", "$"): opener = "$$"
+        case ("$", _): opener = "$"
+        case ("\\", "("): opener = #"\("#
+        case ("\\", "["): opener = #"\["#
+        default: return scanEnvironment(chars, from: start, lastEnd: lastEnd)
+        }
+        let closer = ["$$": "$$", "$": "$", #"\("#: #"\)"#, #"\["#: #"\]"#][opener]!
+        let body = start + opener.count
+        guard let close = firstIndex(of: Array(closer), in: chars, from: body) else { return nil }
+        let tex = String(chars[body..<close])
+        let source = opener + tex + closer
+        let next = close + closer.count
+        if opener == "$", tex.first?.isWhitespace != false || tex.last?.isWhitespace != false {
+            return (.text(source), next)
+        }
+        let display = opener != "$" && opener != #"\("#
+        return (.math(OrgMath(tex: tex, display: display, source: source)), next)
+    }
+
+    /// `\begin{name}…\end{name}` inline. go-org matches the last `\end{…}` greedily and
+    /// requires its name to be the opener's, then ends the fragment at the first `\end{name}`.
+    private static func scanEnvironment(
+        _ chars: [Character], from start: Int, lastEnd: (offset: Int, name: String)?
+    ) -> (object: OrgObject, next: Int)? {
+        guard let lastEnd, lastEnd.offset > start,
+              Array(chars[start...].prefix(7)) == Array(#"\begin{"#) else { return nil }
+        let name = chars[(start + 7)...].prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" })
+        guard !name.isEmpty, start + 7 + name.count < chars.count, chars[start + 7 + name.count] == "}",
+              String(name) == lastEnd.name else { return nil }
+        let closer = Array(#"\end{"# + String(name) + "}")
+        guard let close = firstIndex(of: closer, in: chars, from: start + 8 + name.count) else { return nil }
+        let source = String(chars[start..<(close + closer.count)])
+        return (.math(OrgMath(tex: source, display: true, source: source)), close + closer.count)
+    }
+
+    /// Where the run's last `\end{name}` starts, in characters, and its name.
+    private static func lastEnvironmentEnd(_ text: String) -> (offset: Int, name: String)? {
+        guard text.contains(#"\end{"#), let last = text.matches(of: /\\end\{(\w+)\}/).last else { return nil }
+        return (text.distance(from: text.startIndex, to: last.range.lowerBound), String(last.1))
+    }
+
+    private static func firstIndex(of needle: [Character], in chars: [Character], from start: Int) -> Int? {
+        guard !needle.isEmpty, chars.count >= needle.count, start <= chars.count - needle.count else { return nil }
+        for i in start...(chars.count - needle.count) where chars[i] == needle[0] {
+            if Array(chars[i..<(i + needle.count)]) == needle { return i }
+        }
+        return nil
     }
 
     private static func scanSuperscript(_ chars: [Character], from start: Int) -> (body: String, next: Int)? {

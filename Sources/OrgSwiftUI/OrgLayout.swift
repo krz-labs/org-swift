@@ -35,6 +35,8 @@ indirect enum OrgBlock: Identifiable {
     case badges([OrgBadge])
     case captioned(caption: AttributedString?, blocks: [OrgBlock])
     case rule
+    /// A LaTeX block, or a paragraph that is one display expression and nothing else.
+    case math(OrgMath)
 
     /// Positional identity. Blocks are rebuilt wholesale when the source changes, so their
     /// index in the layout is stable for as long as the layout is.

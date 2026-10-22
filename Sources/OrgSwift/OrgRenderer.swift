@@ -87,40 +87,27 @@ public struct OrgRenderOptions: Sendable {
     }
 
     func imageURLResolver() -> ((String) -> String?)? {
-        guard let owner, let repositoryName else { return nil }
-        let host = host
-        let ref = ref
-        let readmePath = readmePath
-        let segment = imagePathSegment
-        return { source in
-            resolveRepositoryAssetURL(
-                source,
-                host: host,
-                owner: owner,
-                repositoryName: repositoryName,
-                ref: ref,
-                readmePath: readmePath,
-                pathSegment: segment
-            )
-        }
+        repositoryResolver(pathSegment: imagePathSegment, resolveRepositoryAssetURL)
     }
 
     func linkURLResolver() -> ((String) -> String?)? {
+        repositoryResolver(pathSegment: linkPathSegment, resolveRepositoryLinkURL)
+    }
+
+    private typealias RepositoryURLFunction = (
+        String, String, String, String, String, String?, String
+    ) -> String?
+
+    /// `resolve` bound to this repository, or nil when the owner or name is unknown.
+    private func repositoryResolver(
+        pathSegment: String, _ resolve: @escaping RepositoryURLFunction
+    ) -> ((String) -> String?)? {
         guard let owner, let repositoryName else { return nil }
         let host = host
         let ref = ref
         let readmePath = readmePath
-        let segment = linkPathSegment
         return { source in
-            resolveRepositoryLinkURL(
-                source,
-                host: host,
-                owner: owner,
-                repositoryName: repositoryName,
-                ref: ref,
-                readmePath: readmePath,
-                pathSegment: segment
-            )
+            resolve(source, host, owner, repositoryName, ref, readmePath, pathSegment)
         }
     }
 }

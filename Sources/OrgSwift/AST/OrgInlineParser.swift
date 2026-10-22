@@ -39,100 +39,97 @@ extension OrgParser {
         let lastEnd = lastEnvironmentEnd(text)
         // A closer that is missing once is missing for every later opener of its kind.
         var missing: Set<String> = []
-        func noteMissing<T>(_ closer: String) -> T? {
-            missing.insert(closer)
-            return nil
-        }
 
         func flushPlain() {
             if !plain.isEmpty { objects.append(.text(plain)); plain = "" }
         }
 
         while i < chars.count {
-            // Bracket links: [[target]] or [[target][description]]
-            if chars[i] == "[", i + 1 < chars.count, chars[i + 1] == "[",
-               !missing.contains("]]"), let link = scanLink(chars, from: i) ?? noteMissing("]]") {
+            guard let hit = scanObject(chars, at: i, lastEnd: lastEnd, missing: &missing) else {
+                plain.append(chars[i])
+                i += 1
+                continue
+            }
+            if hit.mergesText, case .text(let text) = hit.object {
+                plain += text
+            } else {
                 flushPlain()
-                objects.append(link.object)
-                i = link.next
-                continue
+                objects.append(hit.object)
             }
-
-            // LaTeX fragments: $…$, $$…$$, \(…\), \[…\], \begin{…}…\end{…}
-            if chars[i] == "$" || chars[i] == "\\", let math = scanMath(chars, from: i, lastEnd: lastEnd, missing: &missing) {
-                if case .text(let text) = math.object {
-                    plain += text
-                } else {
-                    flushPlain()
-                    objects.append(math.object)
-                }
-                i = math.next
-                continue
-            }
-
-            // Footnote reference: [fn:label] or [fn:label:inline]
-            if chars[i] == "[", let note = scanFootnote(chars, from: i) {
-                flushPlain()
-                objects.append(note.object)
-                i = note.next
-                continue
-            }
-
-            // Timestamps: <2024-01-15 Mon 10:30> or [2024-01-15 Mon]
-            if chars[i] == "<" || chars[i] == "[", let stamp = scanTimestamp(chars, from: i) {
-                flushPlain()
-                objects.append(stamp.object)
-                i = stamp.next
-                continue
-            }
-
-            // Bare URL autolink.
-            if chars[i] == "h", let url = scanBareURL(chars, from: i) {
-                flushPlain()
-                objects.append(url.object)
-                i = url.next
-                continue
-            }
-
-            // Bare email autolink, at a word boundary so `a.b@c.d` is not matched mid-token.
-            if isWordCharacter(chars[i]), i == 0 || !isEmailBoundaryCharacter(chars[i - 1]),
-               let email = scanEmail(chars, from: i) {
-                flushPlain()
-                objects.append(email.object)
-                i = email.next
-                continue
-            }
-
-            // Emphasis: *bold* /italic/ _underline_ +strike+ =verbatim= ~code~
-            if let marker = emphasisMarker(chars[i]), boundaryBefore(chars, i),
-               let span = scanEmphasis(chars, from: i, marker: chars[i]) {
-                flushPlain()
-                switch marker {
-                case .bold: objects.append(.bold(parseInline(span.body)))
-                case .italic: objects.append(.italic(parseInline(span.body)))
-                case .underline: objects.append(.underline(parseInline(span.body)))
-                case .strike: objects.append(.strikeThrough(parseInline(span.body)))
-                case .verbatim: objects.append(.verbatim(span.body))
-                case .code: objects.append(.code(span.body))
-                }
-                i = span.next
-                continue
-            }
-
-            // Superscript: x^2 or x^{group}
-            if chars[i] == "^", i > 0, isWordCharacter(chars[i - 1]),
-               let sup = scanSuperscript(chars, from: i) {
-                flushPlain()
-                objects.append(.superscript(parseInline(sup.body)))
-                i = sup.next
-                continue
-            }
-
-            plain.append(chars[i])
-            i += 1
+            i = hit.next
         }
         flushPlain()
         return objects
+    }
+
+    /// An inline object found at a position, and where scanning resumes.
+    private struct InlineHit {
+        let object: OrgObject
+        let next: Int
+        /// Plain text from a scanner (an unclosed LaTeX opener) that joins the
+        /// surrounding text run.
+        var mergesText = false
+    }
+
+    /// The first inline object starting at `i`, trying each construct in priority order.
+    private static func scanObject(
+        _ chars: [Character], at i: Int, lastEnd: (offset: Int, name: String)?, missing: inout Set<String>
+    ) -> InlineHit? {
+        // Bracket links: [[target]] or [[target][description]]
+        if chars[i] == "[", i + 1 < chars.count, chars[i + 1] == "[", !missing.contains("]]") {
+            if let link = scanLink(chars, from: i) { return InlineHit(object: link.object, next: link.next) }
+            missing.insert("]]")
+        }
+
+        // LaTeX fragments: $…$, $$…$$, \(…\), \[…\], \begin{…}…\end{…}
+        if chars[i] == "$" || chars[i] == "\\", let math = scanMath(chars, from: i, lastEnd: lastEnd, missing: &missing) {
+            return InlineHit(object: math.object, next: math.next, mergesText: true)
+        }
+
+        // Footnote reference: [fn:label] or [fn:label:inline]
+        if chars[i] == "[", let note = scanFootnote(chars, from: i) {
+            return InlineHit(object: note.object, next: note.next)
+        }
+
+        // Timestamps: <2024-01-15 Mon 10:30> or [2024-01-15 Mon]
+        if chars[i] == "<" || chars[i] == "[", let stamp = scanTimestamp(chars, from: i) {
+            return InlineHit(object: stamp.object, next: stamp.next)
+        }
+
+        // Bare URL autolink.
+        if chars[i] == "h", let url = scanBareURL(chars, from: i) {
+            return InlineHit(object: url.object, next: url.next)
+        }
+
+        // Bare email autolink, at a word boundary so `a.b@c.d` is not matched mid-token.
+        if isWordCharacter(chars[i]), i == 0 || !isEmailBoundaryCharacter(chars[i - 1]),
+           let email = scanEmail(chars, from: i) {
+            return InlineHit(object: email.object, next: email.next)
+        }
+
+        // Emphasis: *bold* /italic/ _underline_ +strike+ =verbatim= ~code~
+        if let marker = emphasisMarker(chars[i]), boundaryBefore(chars, i),
+           let span = scanEmphasis(chars, from: i, marker: chars[i]) {
+            return InlineHit(object: emphasisObject(marker, span.body), next: span.next)
+        }
+
+        // Superscript: x^2 or x^{group}
+        if chars[i] == "^", i > 0, isWordCharacter(chars[i - 1]),
+           let sup = scanSuperscript(chars, from: i) {
+            return InlineHit(object: .superscript(parseInline(sup.body)), next: sup.next)
+        }
+        return nil
+    }
+
+    private static func emphasisObject(_ marker: Emphasis, _ body: String) -> OrgObject {
+        switch marker {
+        case .bold: return .bold(parseInline(body))
+        case .italic: return .italic(parseInline(body))
+        case .underline: return .underline(parseInline(body))
+        case .strike: return .strikeThrough(parseInline(body))
+        case .verbatim: return .verbatim(body)
+        case .code: return .code(body)
+        }
     }
 
     // MARK: - Scanners

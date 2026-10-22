@@ -8,18 +8,34 @@ import Foundation
 public enum OrgParser {
 
     public static func parse(_ source: String) -> OrgDocument {
-        var document = OrgDocument()
         let lines = source
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
             .components(separatedBy: "\n")
+        var state = State(lines: lines)
+        while state.index < lines.count {
+            state.step()
+        }
+        return state.document
+    }
+
+    /// The document so far, the current line, and any affiliated keywords
+    /// waiting for the block they apply to.
+    private struct State {
+        let lines: [String]
+        let latexEnds: [String: [Int]]
+        var document = OrgDocument()
         var index = 0
-        let latexEnds = latexEndLines(lines)
         var pendingCaption: String?
         var pendingName: String?
         var pendingAttrs: [(key: String, value: String)] = []
 
-        func flushPending() {
+        init(lines: [String]) {
+            self.lines = lines
+            self.latexEnds = OrgParser.latexEndLines(lines)
+        }
+
+        mutating func flushPending() {
             pendingCaption = nil
             pendingName = nil
             pendingAttrs = []
@@ -27,11 +43,11 @@ public enum OrgParser {
 
         /// Append a block, wrapping it in `.captioned` when an affiliated `#+CAPTION:` or
         /// `#+NAME:` precedes it — org's exporter turns that pairing into a `<figure>`.
-        func append(_ element: OrgElement) {
+        mutating func append(_ element: OrgElement) {
             if pendingCaption != nil || pendingName != nil {
                 document.elements.append(.captioned(
                     name: pendingName,
-                    caption: pendingCaption.map(parseInline),
+                    caption: pendingCaption.map(OrgParser.parseInline),
                     content: element
                 ))
             } else {
@@ -39,110 +55,106 @@ public enum OrgParser {
             }
         }
 
-        while index < lines.count {
+        mutating func step() {
             let line = lines[index]
             let trimmed = line.trimmingCharacters(in: .whitespaces)
 
-            if trimmed.isEmpty { index += 1; continue }
+            if trimmed.isEmpty { index += 1; return }
 
             // Comments.
-            if trimmed == "#" || trimmed.hasPrefix("# ") { index += 1; continue }
+            if trimmed == "#" || trimmed.hasPrefix("# ") { index += 1; return }
 
             // Property drawers are heading metadata; org's exporter drops them.
             if trimmed == ":PROPERTIES:" {
-                index += 1
-                while index < lines.count,
-                      lines[index].trimmingCharacters(in: .whitespaces) != ":END:" {
-                    index += 1
-                }
-                if index < lines.count { index += 1 }
-                continue
+                skipPropertyDrawer()
+                return
             }
 
             // Affiliated keywords and document metadata.
             if let directive = orgKeywordDirective(in: trimmed) {
-                switch directive.keyword {
-                case "caption": pendingCaption = directive.value
-                case "name": pendingName = directive.value
-                case "attr_html": pendingAttrs = parseAttributes(directive.value)
-                default: document.keywords.append((directive.keyword, directive.value))
-                }
+                applyDirective(directive.keyword, directive.value)
                 index += 1
-                continue
+                return
             }
 
-            // Blocks: #+begin_… / #+end_…
-            if trimmed.lowercased().hasPrefix("#+begin_") {
-                let (element, next) = parseBlock(lines, from: index)
-                if let element { append(element) }
-                index = next
+            if parseSingleLine(trimmed) || parseMultiLine(line, trimmed) {
                 flushPending()
-                continue
+                return
             }
 
-            // Heading.
+            parseParagraph()
+            flushPending()
+        }
+
+        mutating func skipPropertyDrawer() {
+            index += 1
+            while index < lines.count,
+                  lines[index].trimmingCharacters(in: .whitespaces) != ":END:" {
+                index += 1
+            }
+            if index < lines.count { index += 1 }
+        }
+
+        mutating func applyDirective(_ keyword: String, _ value: String) {
+            switch keyword {
+            case "caption": pendingCaption = value
+            case "name": pendingName = value
+            case "attr_html": pendingAttrs = OrgParser.parseAttributes(value)
+            default: document.keywords.append((keyword, value))
+            }
+        }
+
+        /// A heading, horizontal rule, footnote definition, or standalone image on
+        /// this line. Returns false if the line is none of those.
+        mutating func parseSingleLine(_ trimmed: String) -> Bool {
             if let match = trimmed.firstMatch(of: /^(\*{1,6})\s+(.+)$/) {
-                document.elements.append(.heading(parseHeading(stars: match.1.count, rest: String(match.2))))
-                index += 1
-                flushPending()
-                continue
-            }
-
-            // Horizontal rule.
-            if isOrgHorizontalRule(trimmed) {
+                document.elements.append(.heading(OrgParser.parseHeading(stars: match.1.count, rest: String(match.2))))
+            } else if isOrgHorizontalRule(trimmed) {
                 document.elements.append(.horizontalRule)
-                index += 1
-                flushPending()
-                continue
-            }
-
-            // Footnote definition.
-            if let def = orgFootnoteDefinition(in: trimmed) {
-                document.elements.append(.footnoteDefinition(label: def.label, content: parseInline(def.text)))
-                index += 1
-                flushPending()
-                continue
-            }
-
-            // A standalone image link, promoted to a figure by an affiliated caption/attrs.
-            if let path = standaloneOrgImage(in: trimmed) {
+            } else if let def = orgFootnoteDefinition(in: trimmed) {
+                document.elements.append(.footnoteDefinition(label: def.label, content: OrgParser.parseInline(def.text)))
+            } else if let path = standaloneOrgImage(in: trimmed) {
+                // A standalone image link, promoted to a figure by an affiliated caption/attrs.
                 document.elements.append(.figure(OrgFigure(
                     source: path,
-                    caption: pendingCaption.map(parseInline),
+                    caption: pendingCaption.map(OrgParser.parseInline),
                     attributes: pendingAttrs
                 )))
-                index += 1
-                flushPending()
-                continue
+            } else {
+                return false
             }
+            index += 1
+            return true
+        }
 
-            // Table.
-            if isTableLine(trimmed) {
-                let (table, next) = parseTable(lines, from: index)
+        /// A block, table, list, or LaTeX block starting on this line. Returns false
+        /// if the line starts none of those.
+        mutating func parseMultiLine(_ line: String, _ trimmed: String) -> Bool {
+            if trimmed.lowercased().hasPrefix("#+begin_") {
+                // Blocks: #+begin_… / #+end_…
+                let (element, next) = OrgParser.parseBlock(lines, from: index)
+                if let element { append(element) }
+                index = next
+            } else if isTableLine(trimmed) {
+                let (table, next) = OrgParser.parseTable(lines, from: index)
                 append(.table(table))
                 index = next
-                flushPending()
-                continue
-            }
-
-            // List.
-            if isListMarkerLine(trimmed), !isIndentedContinuationLine(line) {
-                let (list, next) = parseList(lines, from: index)
+            } else if isListMarkerLine(trimmed), !isIndentedContinuationLine(line) {
+                let (list, next) = OrgParser.parseList(lines, from: index)
                 document.elements.append(.list(list))
                 index = next
-                flushPending()
-                continue
-            }
-
-            // A LaTeX block: \begin{name} alone on its line, through the matching \end{name}.
-            if let (raw, next) = parseLatexBlock(lines, from: index, ends: latexEnds) {
+            } else if let (raw, next) = OrgParser.parseLatexBlock(lines, from: index, ends: latexEnds) {
+                // A LaTeX block: \begin{name} alone on its line, through the matching \end{name}.
                 append(.latexBlock(raw))
                 index = next
-                flushPending()
-                continue
+            } else {
+                return false
             }
+            return true
+        }
 
-            // Paragraph: consume until a blank line or a line that starts another construct.
+        /// Consume until a blank line or a line that starts another construct.
+        mutating func parseParagraph() {
             var paragraph: [String] = []
             while index < lines.count {
                 let candidate = lines[index]
@@ -150,19 +162,16 @@ public enum OrgParser {
                 // The first line is always taken: nothing above claimed it, and
                 // leaving it would parse the same line forever.
                 if !paragraph.isEmpty,
-                   candidateTrimmed.isEmpty || startsNewConstruct(candidateTrimmed, raw: candidate)
-                    || latexEnd(candidateTrimmed) != nil
-                    || latexBlockEnd(lines, from: index, ends: latexEnds) != nil { break }
+                   candidateTrimmed.isEmpty || OrgParser.startsNewConstruct(candidateTrimmed, raw: candidate)
+                    || OrgParser.latexEnd(candidateTrimmed) != nil
+                    || OrgParser.latexBlockEnd(lines, from: index, ends: latexEnds) != nil { break }
                 paragraph.append(candidateTrimmed)
                 index += 1
             }
             if !paragraph.isEmpty {
-                document.elements.append(.paragraph(parseInline(paragraph.joined(separator: " "))))
+                document.elements.append(.paragraph(OrgParser.parseInline(paragraph.joined(separator: " "))))
             }
-            flushPending()
         }
-
-        return document
     }
 
     /// Would this line begin a construct other than the paragraph currently being consumed?

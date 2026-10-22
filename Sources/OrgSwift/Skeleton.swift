@@ -133,26 +133,35 @@ public enum OrgSkeleton {
         var search = 0
         while let pos = indexOf(chars, nameChars, from: search) {
             let beforeOK = pos == 0 || chars[pos - 1].isWhitespace
-            var after = pos + nameChars.count
-            while after < chars.count && chars[after].isWhitespace { after += 1 }
+            let after = skipSpaces(chars, from: pos + nameChars.count)
             if beforeOK && after < chars.count && chars[after] == "=" {
-                var value = after + 1
-                while value < chars.count && chars[value].isWhitespace { value += 1 }
-                guard value < chars.count else { return nil }
-                let quote = chars[value]
-                if quote == "\"" || quote == "'" {
-                    var end = value + 1
-                    while end < chars.count && chars[end] != quote { end += 1 }
-                    guard end < chars.count else { return nil }
-                    return String(chars[(value + 1)..<end])
-                }
-                var end = value
-                while end < chars.count && !chars[end].isWhitespace { end += 1 }
-                return String(chars[value..<end])
+                return readAttributeValue(chars, from: skipSpaces(chars, from: after + 1))
             }
             search = pos + nameChars.count
         }
         return nil
+    }
+
+    private static func skipSpaces(_ chars: [Character], from start: Int) -> Int {
+        var i = start
+        while i < chars.count && chars[i].isWhitespace { i += 1 }
+        return i
+    }
+
+    /// A quoted or bare attribute value starting at `value`, or nil if it is
+    /// missing or its quote never closes.
+    private static func readAttributeValue(_ chars: [Character], from value: Int) -> String? {
+        guard value < chars.count else { return nil }
+        let quote = chars[value]
+        if quote == "\"" || quote == "'" {
+            var end = value + 1
+            while end < chars.count && chars[end] != quote { end += 1 }
+            guard end < chars.count else { return nil }
+            return String(chars[(value + 1)..<end])
+        }
+        var end = value
+        while end < chars.count && !chars[end].isWhitespace { end += 1 }
+        return String(chars[value..<end])
     }
 
     private static func indexOf(_ haystack: [Character], _ needle: [Character], from: Int) -> Int? {

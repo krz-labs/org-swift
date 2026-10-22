@@ -201,18 +201,24 @@ public struct OrgHTMLTreeRenderer {
                 let isHeader = headerCount > 0 && index < headerCount
                 if isHeader, !wroteHeader { html += "<thead>\n"; wroteHeader = true }
                 if !isHeader, !inBody { html += "<tbody>\n"; inBody = true }
-                html += "<tr>\n"
-                for (column, cell) in cells.enumerated() {
-                    let tag = isHeader ? "th" : "td"
-                    let alignment = column < table.alignments.count ? table.alignments[column] : nil
-                    let style = alignment.map { #" style="text-align: \#($0.rawValue);""# } ?? ""
-                    html += "<\(tag)\(style)>" + renderInline(cell, &notes) + "</\(tag)>\n"
-                }
-                html += "</tr>\n"
+                html += renderRow(cells, header: isHeader, alignments: table.alignments, &notes)
             }
         }
         if inBody { html += "</tbody>\n" }
         return html + "</table>\n"
+    }
+
+    private func renderRow(
+        _ cells: [[OrgObject]], header: Bool, alignments: [OrgAlignment?], _ notes: inout OrgFootnotes
+    ) -> String {
+        var html = "<tr>\n"
+        for (column, cell) in cells.enumerated() {
+            let tag = header ? "th" : "td"
+            let alignment = column < alignments.count ? alignments[column] : nil
+            let style = alignment.map { #" style="text-align: \#($0.rawValue);""# } ?? ""
+            html += "<\(tag)\(style)>" + renderInline(cell, &notes) + "</\(tag)>\n"
+        }
+        return html + "</tr>\n"
     }
 
     /// The `<img>` for a figure, or nil when the source cannot be resolved to a safe URL —

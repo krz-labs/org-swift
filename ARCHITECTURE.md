@@ -4,7 +4,7 @@ OrgSwift parses org into an element tree and renders that tree. Parsing happens 
 output format is a walk over the result.
 
 ```
-Sources/OrgSwift/                     Foundation only
+Sources/OrgSwift/                     standard library; Foundation for AttributedString
   AST/
     OrgDocument.swift                 the element tree
     OrgParser.swift                   source → OrgDocument      (blocks)
@@ -16,6 +16,7 @@ Sources/OrgSwift/                     Foundation only
   OrgRenderer.swift                   the public entry point, plus OrgRenderOptions
   Escaping.swift, Links.swift, …      shared helpers: escaping, URL sanitising and
                                       repository-relative resolution, line predicates
+  Text.swift                          trimming, searching, line splitting, percent-encoding
   Skeleton.swift                      the HTML → semantic-skeleton reduction used by tests
 
 Sources/OrgSwiftUI/                   depends on OrgSwift

@@ -1,5 +1,3 @@
-import Foundation
-
 /// Detect a reference-style footnote definition line: `[fn:label] text…`. Returns the
 /// label and the definition text, or nil if the line is not one.
 ///

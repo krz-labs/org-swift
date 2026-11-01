@@ -3,8 +3,10 @@
 A dependency-free Swift library that renders a practical subset of
 [org-mode](https://orgmode.org). Two products:
 
-- **`OrgSwift`** — org to sanitized HTML or `AttributedString`. Pure Foundation,
-  no SwiftUI, WebKit, UIKit, or third-party packages.
+- **`OrgSwift`** — org to sanitized HTML or `AttributedString`. No SwiftUI, WebKit,
+  UIKit, or third-party packages. The HTML path uses only the standard library and
+  builds with the Embedded Swift Wasm SDK (link `-lswiftUnicodeDataTables`);
+  `OrgAttributedStringRenderer` needs Foundation.
 - **`OrgSwiftUI`** — org to native SwiftUI views, no web view involved.
 
 Originally extracted from the hand-rolled renderer in the Hutch iOS client so it

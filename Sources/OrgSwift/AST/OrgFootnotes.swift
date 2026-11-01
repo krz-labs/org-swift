@@ -1,5 +1,3 @@
-import Foundation
-
 /// Assigns footnote numbers in first-reference order and holds the notes they resolve to.
 ///
 /// Numbering is document-wide and order-of-use, so it belongs to the render pass rather than

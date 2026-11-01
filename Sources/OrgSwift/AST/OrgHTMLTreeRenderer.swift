@@ -1,5 +1,3 @@
-import Foundation
-
 /// Renders an ``OrgDocument`` to HTML by walking the tree.
 ///
 /// The point of the prototype: this produces the same shape of output as the shipped

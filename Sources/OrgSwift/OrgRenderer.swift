@@ -1,5 +1,3 @@
-import Foundation
-
 /// Produces highlighted HTML for a fenced code block. Returning `nil` makes the
 /// renderer fall back to an escaped `<pre><code>` block.
 public protocol CodeHighlighter {
@@ -133,9 +131,9 @@ public enum OrgRenderer {
 /// `^(.*?)\s+(:(?:[A-Za-z0-9_@#%]+:)+)$`: tags hold no whitespace, so they are the last
 /// whitespace-separated word, and the lazy title stops where the whitespace before it starts.
 func splitHeadingTags(_ heading: String) -> (title: String, tags: [String]) {
-    guard let space = heading.lastIndex(where: \.isWhitespace) else { return (heading, []) }
+    guard let space = heading.lastIndex(where: { $0.isWhitespace }) else { return (heading, []) }
     let tagText = heading[heading.index(after: space)...]
-    guard tagText.count >= 3, tagText.first == ":", tagText.last == ":", !tagText.contains("::"),
+    guard tagText.count >= 3, tagText.first == ":", tagText.last == ":", !tagText.containsText("::"),
           tagText.allSatisfy({ $0 == ":" || isASCIIWordCharacter($0) || "@#%".contains($0) }) else {
         return (heading, [])
     }
@@ -144,7 +142,7 @@ func splitHeadingTags(_ heading: String) -> (title: String, tags: [String]) {
         titleEnd = heading.index(before: titleEnd)
     }
     let title = heading[..<titleEnd]
-    guard !title.contains(where: \.isNewline) else { return (heading, []) }
+    guard !title.contains(where: { $0.isNewline }) else { return (heading, []) }
     let tags = tagText.split(separator: ":").map(String.init)
-    return (String(title).trimmingCharacters(in: .whitespaces), tags)
+    return (String(title).trimmingWhitespace(), tags)
 }

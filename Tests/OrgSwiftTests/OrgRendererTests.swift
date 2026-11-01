@@ -566,6 +566,19 @@ struct OrgRendererTests {
         // Without one there is nothing to resolve against, and the scheme allowlist rejects it.
         #expect(OrgRenderOptions().resolvedLinkURL("javascript:alert(1)") == nil)
         #expect(OrgRenderOptions().resolvedImageURL("javascript:alert(1)") == nil)
+        // Rejected by its scheme even where the rest would not parse as a URL.
+        #expect(OrgRenderOptions().resolvedLinkURL("javascript://a b/%0aalert(1)") == nil)
+    }
+
+    /// Escaping works by scalar: a quote followed by a combining mark is still a quote to an
+    /// HTML parser, so it must not survive into an attribute.
+    @Test
+    func quoteBeforeCombiningMarkIsEscaped() {
+        let quote = "\"\u{301}"
+        let html = OrgRenderer.renderToHTML("[[x\(quote) onmouseover=alert(1) y]]")
+        let escaped = "x&quot;\u{301} onmouseover"
+        #expect(!html.contains(quote))
+        #expect(html.contains(escaped))
     }
 
     /// A resolved URL is a URL, not an HTML attribute: `&` survives for a `URL(string:)`

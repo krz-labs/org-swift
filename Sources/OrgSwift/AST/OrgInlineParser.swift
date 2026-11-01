@@ -1,5 +1,3 @@
-import Foundation
-
 // Inline parsing into `[OrgObject]`.
 //
 // The shipped renderer does inline work by regex-substituting HTML into an escaped string,
@@ -36,7 +34,7 @@ extension OrgParser {
         var plain = ""
         let chars = Array(text)
         var i = 0
-        let lastEnd = lastEnvironmentEnd(text)
+        let lastEnd = lastEnvironmentEnd(chars)
         // A closer that is missing once is missing for every later opener of its kind.
         var missing: Set<String> = []
 
@@ -262,21 +260,49 @@ extension OrgParser {
             .contains { lower.hasSuffix($0) }
     }
 
-    private static let footnoteReferencePattern = /^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]/
-    private static let datePattern = /(\d{4}-\d{2}-\d{2})/
-    private static let timePattern = /(\d{2}:\d{2})(?:-(\d{2}:\d{2}))?/
-    private static let emailPattern = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/
-    private static let environmentEndPattern = /\\end\{(\w+)\}/
-
+    /// `^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]`
     private static func scanFootnote(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
         guard chars[start...].starts(with: "[fn:") else { return nil }
-        let rest = String(chars[start...])
-        guard let match = rest.firstMatch(of: footnoteReferencePattern) else { return nil }
-        let label = String(match.1)
-        // An inline footnote defines its note where it is used; parse that text as content.
-        let inline = match.2.map { parseInline(String($0)) }
-        let consumed = rest.distance(from: rest.startIndex, to: match.range.upperBound)
-        return (.footnoteRef(label: label, inline: inline), start + consumed)
+        let label = chars[(start + 4)...].prefix(while: { isASCIIWordCharacter($0) || $0 == "-" })
+        guard !label.isEmpty, label.endIndex < chars.count else { return nil }
+        var inline: [OrgObject]?
+        var close = label.endIndex
+        if chars[close] == ":", let end = chars[(close + 1)...].firstIndex(of: "]") {
+            // An inline footnote defines its note where it is used; parse that text as content.
+            inline = parseInline(String(chars[(close + 1)..<end]))
+            close = end
+        }
+        guard chars[close] == "]" else { return nil }
+        return (.footnoteRef(label: String(label), inline: inline), close + 1)
+    }
+
+    /// `\d{count}` at `i`.
+    private static func isDigits(_ chars: ArraySlice<Character>, at i: Int, count: Int) -> Bool {
+        i + count <= chars.endIndex && chars[i..<(i + count)].allSatisfy({ $0.isNumber })
+    }
+
+    /// The first `\d{4}-\d{2}-\d{2}`.
+    private static func firstDate(_ chars: ArraySlice<Character>) -> String? {
+        for i in chars.indices where isDigits(chars, at: i, count: 4) && i + 10 <= chars.endIndex
+            && chars[i + 4] == "-" && isDigits(chars, at: i + 5, count: 2)
+            && chars[i + 7] == "-" && isDigits(chars, at: i + 8, count: 2) {
+            return String(chars[i..<(i + 10)])
+        }
+        return nil
+    }
+
+    /// `\d{2}:\d{2}` at `i`.
+    private static func isTime(_ chars: ArraySlice<Character>, at i: Int) -> Bool {
+        i + 5 <= chars.endIndex && isDigits(chars, at: i, count: 2) && chars[i + 2] == ":"
+            && isDigits(chars, at: i + 3, count: 2)
+    }
+
+    /// The first `(\d{2}:\d{2})(?:-(\d{2}:\d{2}))?`.
+    private static func firstTime(_ chars: ArraySlice<Character>) -> (start: String, end: String?)? {
+        guard let i = chars.indices.first(where: { isTime(chars, at: $0) }) else { return nil }
+        let start = String(chars[i..<(i + 5)])
+        guard i + 5 < chars.endIndex, chars[i + 5] == "-", isTime(chars, at: i + 6) else { return (start, nil) }
+        return (start, String(chars[(i + 6)..<(i + 11)]))
     }
 
     private static func scanTimestamp(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
@@ -289,15 +315,13 @@ extension OrgParser {
             if chars[j] == "\n" || body.count > 64 { return nil }
             body.append(chars[j]); j += 1
         }
-        guard j < chars.count else { return nil }
-        guard let dateMatch = body.firstMatch(of: datePattern) else { return nil }
+        guard j < chars.count, let date = firstDate(chars[(start + 1)..<j]) else { return nil }
 
-        let date = String(dateMatch.1)
         var time: String?
         var endTime: String?
-        if let timeMatch = body.firstMatch(of: timePattern) {
-            time = String(timeMatch.1)
-            if let end = timeMatch.2 { endTime = String(end) }
+        if let match = firstTime(chars[(start + 1)..<j]) {
+            time = match.start
+            endTime = match.end
         }
         var next = j + 1
 
@@ -307,10 +331,9 @@ extension OrgParser {
         let opening: Character = active ? "<" : "["
         if next + 2 < chars.count, chars[next] == "-", chars[next + 1] == "-", chars[next + 2] == opening {
             var k = next + 3
-            var second = ""
-            while k < chars.count, chars[k] != closing { second.append(chars[k]); k += 1 }
-            if k < chars.count, let endMatch = second.firstMatch(of: datePattern) {
-                endDate = String(endMatch.1)
+            while k < chars.count, chars[k] != closing { k += 1 }
+            if k < chars.count, let date = firstDate(chars[(next + 3)..<k]) {
+                endDate = date
                 next = k + 1
             }
         }
@@ -344,11 +367,16 @@ extension OrgParser {
         // refused before the rest of the run is copied.
         let local = chars[start...].prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || "._%+-".contains($0)) })
         guard !local.isEmpty, start + local.count < chars.count, chars[start + local.count] == "@" else { return nil }
-        let rest = String(chars[start..<(chars[start...].firstIndex(where: \.isWhitespace) ?? chars.count)])
-        guard let match = rest.firstMatch(of: emailPattern) else {
-            return nil
-        }
-        let address = String(rest[match.range])
+        // `^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`: the domain is the longest run that
+        // still leaves a dot and two letters at its end.
+        let at = start + local.count
+        let domain = chars[(at + 1)...].prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") })
+        guard let dot = domain.indices.reversed().first(where: { i in
+            i > domain.startIndex && chars[i] == "." && i + 2 < domain.endIndex
+                && chars[i + 1].isLetter && chars[i + 2].isLetter
+        }) else { return nil }
+        let end = domain[(dot + 1)...].prefix(while: { $0.isLetter }).endIndex
+        let address = String(chars[start..<end])
         // A trailing character that cannot end an address belongs to the sentence, not the link.
         guard !address.hasSuffix("."), !address.hasSuffix("-") else { return nil }
         return (.link(OrgLink(target: .external("mailto:\(address)"),
@@ -406,10 +434,20 @@ extension OrgParser {
         return (.math(OrgMath(tex: source, display: true, source: source)), close + closer.count)
     }
 
-    /// Where the run's last `\end{name}` starts, in characters, and its name.
-    private static func lastEnvironmentEnd(_ text: String) -> (offset: Int, name: String)? {
-        guard text.contains(#"\end{"#), let last = text.matches(of: environmentEndPattern).last else { return nil }
-        return (text.distance(from: text.startIndex, to: last.range.lowerBound), String(last.1))
+    /// Where the run's last `\end{name}` (`\\end\{(\w+)\}`) starts, in characters, and its name.
+    private static func lastEnvironmentEnd(_ chars: [Character]) -> (offset: Int, name: String)? {
+        let opener = Array(#"\end{"#)
+        var i = chars.count - opener.count
+        while i >= 0 {
+            if chars[i] == "\\", chars[i..<(i + opener.count)].elementsEqual(opener) {
+                let name = chars[(i + opener.count)...].prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" })
+                if !name.isEmpty, name.endIndex < chars.count, chars[name.endIndex] == "}" {
+                    return (i, String(name))
+                }
+            }
+            i -= 1
+        }
+        return nil
     }
 
     private static func firstIndex(of needle: [Character], in chars: [Character], from start: Int) -> Int? {

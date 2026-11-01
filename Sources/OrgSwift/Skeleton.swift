@@ -11,8 +11,6 @@
 // package's conformance test self-checks that first, by feeding each corpus `.html`
 // through this port and requiring it to reproduce the checked-in `.skeleton`.
 
-import Foundation
-
 public enum OrgSkeleton {
     /// Elements dropped entirely: `div` is layout, `span` is per-token highlighter noise.
     private static let ignored: Set<String> = ["div", "span"]
@@ -53,12 +51,12 @@ public enum OrgSkeleton {
             i = end + 1
 
             // trim → strip trailing '/' → trim
-            var raw = rawFull.trimmingCharacters(in: .whitespaces)
+            var raw = rawFull.trimmingWhitespace()
             if raw.hasSuffix("/") { raw.removeLast() }
-            raw = raw.trimmingCharacters(in: .whitespaces)
+            raw = raw.trimmingWhitespace()
 
             if raw.hasPrefix("/") {
-                let name = raw.dropFirst().trimmingCharacters(in: .whitespaces).lowercased()
+                let name = raw.dropFirst().trimmingWhitespace().lowercased()
                 if !ignored.contains(name) && !void.contains(name) {
                     flushText(&text, &out)
                     out.append("</\(name)>")

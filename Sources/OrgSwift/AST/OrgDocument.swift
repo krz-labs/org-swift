@@ -1,5 +1,3 @@
-import Foundation
-
 // The org element tree — the document model, deliberately mirroring orgo's `model.rs`
 // (`Element`/`Object`, `TableRow::{Cells, Rule}`, `ListKind`, `Checkbox`) so the two can be
 // compared tree-to-tree later, instead of only through rendered HTML.
@@ -21,7 +19,7 @@ public struct OrgDocument: Sendable, Equatable {
     }
 
     public func keyword(_ name: String) -> String? {
-        keywords.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
+        keywords.first { $0.key.lowercased() == name.lowercased() }?.value
     }
 
     public static func == (lhs: OrgDocument, rhs: OrgDocument) -> Bool {

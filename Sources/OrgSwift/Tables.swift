@@ -1,5 +1,3 @@
-import Foundation
-
 func isTableLine(_ line: String) -> Bool {
     line.hasPrefix("|") && line.hasSuffix("|")
 }
@@ -9,11 +7,11 @@ func parseTableRow(_ line: String) -> [String] {
         .split(separator: "|", omittingEmptySubsequences: false)
         .dropFirst()
         .dropLast()
-        .map { String($0).trimmingCharacters(in: .whitespaces) }
+        .map { String($0).trimmingWhitespace() }
 }
 
 func parseOrgTableSeparatorRow(_ line: String) -> [String] {
-    var content = line.trimmingCharacters(in: .whitespaces)
+    var content = line.trimmingWhitespace()
     if content.hasPrefix("|") {
         content.removeFirst()
     }
@@ -22,7 +20,7 @@ func parseOrgTableSeparatorRow(_ line: String) -> [String] {
     }
     return content
         .split(separator: "+", omittingEmptySubsequences: false)
-        .map { String($0).trimmingCharacters(in: .whitespaces) }
+        .map { String($0).trimmingWhitespace() }
 }
 
 func isTableSeparatorCell(_ cell: String) -> Bool {
@@ -30,10 +28,10 @@ func isTableSeparatorCell(_ cell: String) -> Bool {
 }
 
 func tableAlignment(for cell: String) -> String? {
-    let trimmed = cell.trimmingCharacters(in: .whitespaces)
+    let trimmed = cell.trimmingWhitespace()
     guard !trimmed.isEmpty else { return nil }
 
-    let core = trimmed.replacingOccurrences(of: ":", with: "")
+    let core = trimmed.filter { $0 != ":" }
     guard !core.isEmpty, core.allSatisfy({ $0 == "-" || $0 == "+" }) else {
         return nil
     }

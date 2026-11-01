@@ -1,5 +1,3 @@
-import Foundation
-
 /// Resolves a link target or image source to a safe absolute URL string, or nil when it
 /// cannot be made safe.
 ///

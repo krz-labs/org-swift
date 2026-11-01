@@ -1,3 +1,4 @@
+#if canImport(Foundation)
 import Foundation
 
 /// Renders inline org content to `AttributedString` — the native counterpart to the HTML
@@ -181,3 +182,4 @@ public extension AttributedString {
         set { self[OrgRoleAttribute.self] = newValue }
     }
 }
+#endif

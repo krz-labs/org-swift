@@ -1,8 +1,6 @@
-import Foundation
-
 /// `^(\d+)\.\s+(.+)$`
 func orderedListItem(in line: String) -> String? {
-    let digits = line.prefix(while: \.isNumber)
+    let digits = line.prefix(while: { $0.isNumber })
     let afterDigits = line[digits.endIndex...]
     guard !digits.isEmpty, afterDigits.first == ".",
           let text = textAfterWhitespace(afterDigits.dropFirst()) else { return nil }
@@ -15,7 +13,7 @@ func isListMarkerLine(_ line: String) -> Bool {
 }
 
 func isIndentedContinuationLine(_ line: String) -> Bool {
-    guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+    guard !line.trimmingWhitespace().isEmpty else { return false }
     guard let first = line.first else { return false }
     return first == " " || first == "\t"
 }

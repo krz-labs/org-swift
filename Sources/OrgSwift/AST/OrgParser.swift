@@ -107,8 +107,8 @@ public enum OrgParser {
         /// A heading, horizontal rule, footnote definition, or standalone image on
         /// this line. Returns false if the line is none of those.
         mutating func parseSingleLine(_ trimmed: String) -> Bool {
-            if let match = trimmed.firstMatch(of: /^(\*{1,6})\s+(.+)$/) {
-                document.elements.append(.heading(OrgParser.parseHeading(stars: match.1.count, rest: String(match.2))))
+            if let (stars, rest) = OrgParser.headingLine(trimmed) {
+                document.elements.append(.heading(OrgParser.parseHeading(stars: stars, rest: String(rest))))
             } else if isOrgHorizontalRule(trimmed) {
                 document.elements.append(.horizontalRule)
             } else if let def = orgFootnoteDefinition(in: trimmed) {
@@ -178,7 +178,8 @@ public enum OrgParser {
     private static func startsNewConstruct(_ trimmed: String, raw: String) -> Bool {
         // A keyword or a comment; `#12 fixed this` is prose.
         if trimmed.hasPrefix("#+") || trimmed == "#" || trimmed.hasPrefix("# ") { return true }
-        if trimmed.firstMatch(of: /^\*{1,6}\s+/) != nil { return true }
+        let stars = trimmed.prefix(while: { $0 == "*" })
+        if (1...6).contains(stars.count), trimmed[stars.endIndex...].first?.isWhitespace == true { return true }
         if isOrgHorizontalRule(trimmed) { return true }
         if isTableLine(trimmed) { return true }
         if orgFootnoteDefinition(in: trimmed) != nil { return true }
@@ -186,19 +187,31 @@ public enum OrgParser {
         return false
     }
 
+    /// `^(\*{1,6})\s+(.+)$`: a heading's star count and the rest of its line.
+    private static func headingLine(_ trimmed: String) -> (stars: Int, rest: Substring)? {
+        let stars = trimmed.prefix(while: { $0 == "*" })
+        guard (1...6).contains(stars.count), let rest = textAfterWhitespace(trimmed[stars.endIndex...]) else {
+            return nil
+        }
+        return (stars.count, rest)
+    }
+
     // MARK: - LaTeX block
+
+    private static let latexBeginLine = /^\\begin\{([^}]+)\}$/.ignoresCase()
+    private static let latexEndLine = /^\\end\{([^}]+)\}$/.ignoresCase()
 
     /// The environment a `\begin{name}` line opens, as go-org's lexer reads it (any case).
     private static func latexBegin(_ trimmed: String) -> String? {
         guard trimmed.hasPrefix("\\") else { return nil }
-        return trimmed.firstMatch(of: /^\\begin\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
+        return trimmed.firstMatch(of: latexBeginLine).map { String($0.1).lowercased() }
     }
 
     /// The environment a `\end{name}` line closes. Like go-org's, it ends a paragraph
     /// whether or not a block is open.
     private static func latexEnd(_ trimmed: String) -> String? {
         guard trimmed.hasPrefix("\\") else { return nil }
-        return trimmed.firstMatch(of: /^\\end\{([^}]+)\}$/.ignoresCase()).map { String($0.1).lowercased() }
+        return trimmed.firstMatch(of: latexEndLine).map { String($0.1).lowercased() }
     }
 
     /// Each environment's `\end{name}` lines, in order, found in one pass so an opener
@@ -244,9 +257,12 @@ public enum OrgParser {
             body = String(body.dropFirst(keyword.count)).trimmingCharacters(in: .whitespaces)
             break
         }
-        if let match = body.firstMatch(of: /^\[#([A-Z])\]\s*/) {
-            priority = Character(String(match.1))
-            body = String(body[match.range.upperBound...])
+        // `^\[#([A-Z])\]\s*`
+        let cookie = Array(body.prefix(4))
+        if cookie.count == 4, cookie[0] == "[", cookie[1] == "#", cookie[3] == "]",
+           cookie[2].isASCII, cookie[2].isUppercase {
+            priority = cookie[2]
+            body = String(body.dropFirst(4).drop(while: \.isWhitespace))
         }
         let (title, tags) = splitHeadingTags(body)
         return OrgHeading(level: stars, todo: todo, priority: priority,
@@ -410,10 +426,12 @@ public enum OrgParser {
 
     // MARK: - Helpers
 
+    private static let attributePattern = try? NSRegularExpression(
+        pattern: #":([A-Za-z_][A-Za-z0-9_-]*)\s+("[^"]*"|\S+)"#
+    )
+
     private static func parseAttributes(_ value: String) -> [(key: String, value: String)] {
-        guard let regex = try? NSRegularExpression(pattern: #":([A-Za-z_][A-Za-z0-9_-]*)\s+("[^"]*"|\S+)"#) else {
-            return []
-        }
+        guard let regex = attributePattern else { return [] }
         let ns = value as NSString
         return regex.matches(in: value, range: NSRange(location: 0, length: ns.length)).map { m in
             var raw = ns.substring(with: m.range(at: 2))
@@ -425,7 +443,14 @@ public enum OrgParser {
     private static func stripMarker(_ line: String) -> String {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         if trimmed.hasPrefix("- ") || trimmed.hasPrefix("+ ") { return String(trimmed.dropFirst(2)) }
-        if let match = trimmed.firstMatch(of: /^\d+[.)]\s+(.*)$/) { return String(match.1) }
+        // `^\d+[.)]\s+(.*)$`
+        let digits = trimmed.prefix(while: \.isNumber)
+        let afterDigits = trimmed[digits.endIndex...]
+        if !digits.isEmpty, afterDigits.first == "." || afterDigits.first == ")",
+           afterDigits.dropFirst().first?.isWhitespace == true {
+            let text = afterDigits.dropFirst().drop(while: \.isWhitespace)
+            if !text.contains(where: \.isNewline) { return String(text) }
+        }
         return trimmed
     }
 

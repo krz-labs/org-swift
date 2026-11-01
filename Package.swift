@@ -21,6 +21,7 @@ let package = Package(
             dependencies: ["OrgSwift"],
             swiftSettings: [.enableUpcomingFeature("BareSlashRegexLiterals")]
         ),
+        .executableTarget(name: "OrgSwiftBenchmark", dependencies: ["OrgSwift"]),
         .testTarget(name: "OrgSwiftTests", dependencies: ["OrgSwift"]),
         .testTarget(name: "OrgSwiftUITests", dependencies: ["OrgSwiftUI"])
     ]

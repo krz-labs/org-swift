@@ -262,10 +262,16 @@ extension OrgParser {
             .contains { lower.hasSuffix($0) }
     }
 
+    private static let footnoteReferencePattern = /^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]/
+    private static let datePattern = /(\d{4}-\d{2}-\d{2})/
+    private static let timePattern = /(\d{2}:\d{2})(?:-(\d{2}:\d{2}))?/
+    private static let emailPattern = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/
+    private static let environmentEndPattern = /\\end\{(\w+)\}/
+
     private static func scanFootnote(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
         guard chars[start...].starts(with: "[fn:") else { return nil }
         let rest = String(chars[start...])
-        guard let match = rest.firstMatch(of: /^\[fn:([A-Za-z0-9_-]+)(?::([^\]]*))?\]/) else { return nil }
+        guard let match = rest.firstMatch(of: footnoteReferencePattern) else { return nil }
         let label = String(match.1)
         // An inline footnote defines its note where it is used; parse that text as content.
         let inline = match.2.map { parseInline(String($0)) }
@@ -284,12 +290,12 @@ extension OrgParser {
             body.append(chars[j]); j += 1
         }
         guard j < chars.count else { return nil }
-        guard let dateMatch = body.firstMatch(of: /(\d{4}-\d{2}-\d{2})/) else { return nil }
+        guard let dateMatch = body.firstMatch(of: datePattern) else { return nil }
 
         let date = String(dateMatch.1)
         var time: String?
         var endTime: String?
-        if let timeMatch = body.firstMatch(of: /(\d{2}:\d{2})(?:-(\d{2}:\d{2}))?/) {
+        if let timeMatch = body.firstMatch(of: timePattern) {
             time = String(timeMatch.1)
             if let end = timeMatch.2 { endTime = String(end) }
         }
@@ -303,7 +309,7 @@ extension OrgParser {
             var k = next + 3
             var second = ""
             while k < chars.count, chars[k] != closing { second.append(chars[k]); k += 1 }
-            if k < chars.count, let endMatch = second.firstMatch(of: /(\d{4}-\d{2}-\d{2})/) {
+            if k < chars.count, let endMatch = second.firstMatch(of: datePattern) {
                 endDate = String(endMatch.1)
                 next = k + 1
             }
@@ -314,12 +320,15 @@ extension OrgParser {
     }
 
     private static func scanBareURL(_ chars: [Character], from start: Int) -> (object: OrgObject, next: Int)? {
-        // Matched on the word alone, after a cheap prefix test: copying the rest of the run
-        // at every `h` made long text quadratic.
+        // `^https?:\/\/[^\s<>()\[\]]+`
         guard chars[start...].starts(with: "http") else { return nil }
-        let rest = String(chars[start..<(chars[start...].firstIndex(where: \.isWhitespace) ?? chars.count)])
-        guard let match = rest.firstMatch(of: /^https?:\/\/[^\s<>()\[\]]+/) else { return nil }
-        var url = String(rest[match.range])
+        var j = start + 4
+        if j < chars.count, chars[j] == "s" { j += 1 }
+        guard chars[j...].starts(with: "://") else { return nil }
+        j += 3
+        let tail = chars[j...].prefix(while: { !$0.isWhitespace && !"<>()[]".contains($0) })
+        guard !tail.isEmpty else { return nil }
+        var url = String(chars[start..<tail.endIndex])
         while let last = url.last, ".,;:!?".contains(last) { url.removeLast() }
         return (.link(OrgLink(target: .external(url), description: nil)), start + url.count)
     }
@@ -336,7 +345,7 @@ extension OrgParser {
         let local = chars[start...].prefix(while: { $0.isASCII && ($0.isLetter || $0.isNumber || "._%+-".contains($0)) })
         guard !local.isEmpty, start + local.count < chars.count, chars[start + local.count] == "@" else { return nil }
         let rest = String(chars[start..<(chars[start...].firstIndex(where: \.isWhitespace) ?? chars.count)])
-        guard let match = rest.firstMatch(of: /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/) else {
+        guard let match = rest.firstMatch(of: emailPattern) else {
             return nil
         }
         let address = String(rest[match.range])
@@ -399,7 +408,7 @@ extension OrgParser {
 
     /// Where the run's last `\end{name}` starts, in characters, and its name.
     private static func lastEnvironmentEnd(_ text: String) -> (offset: Int, name: String)? {
-        guard text.contains(#"\end{"#), let last = text.matches(of: /\\end\{(\w+)\}/).last else { return nil }
+        guard text.contains(#"\end{"#), let last = text.matches(of: environmentEndPattern).last else { return nil }
         return (text.distance(from: text.startIndex, to: last.range.lowerBound), String(last.1))
     }
 

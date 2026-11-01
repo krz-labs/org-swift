@@ -1,8 +1,12 @@
 import Foundation
 
+/// `^(\d+)\.\s+(.+)$`
 func orderedListItem(in line: String) -> String? {
-    guard let match = line.firstMatch(of: /^(\d+)\.\s+(.+)$/) else { return nil }
-    return String(match.2)
+    let digits = line.prefix(while: \.isNumber)
+    let afterDigits = line[digits.endIndex...]
+    guard !digits.isEmpty, afterDigits.first == ".",
+          let text = textAfterWhitespace(afterDigits.dropFirst()) else { return nil }
+    return String(text)
 }
 
 /// True if a line (already outdented to its level) starts a list item at column 0.

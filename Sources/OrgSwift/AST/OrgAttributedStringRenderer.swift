@@ -33,11 +33,23 @@ public struct OrgAttributedStringRenderer: Sendable {
             case .text(let text):
                 result += AttributedString(text)
 
+            #if canImport(Darwin)
             case .bold(let children):
                 result += applying(.stronglyEmphasized, to: inline(children, &notes))
 
             case .italic(let children):
                 result += applying(.emphasized, to: inline(children, &notes))
+
+            case .verbatim(let text), .code(let text):
+                result += applying(.code, to: AttributedString(text))
+            #else
+            // `InlinePresentationIntent` is Darwin-only; elsewhere these keep their text only.
+            case .bold(let children), .italic(let children):
+                result += inline(children, &notes)
+
+            case .verbatim(let text), .code(let text):
+                result += AttributedString(text)
+            #endif
 
             // Underline and strikethrough have no Foundation-portable attribute (the
             // underlineStyle/strikethroughStyle keys live in the UIKit/AppKit scopes), so they
@@ -47,9 +59,6 @@ public struct OrgAttributedStringRenderer: Sendable {
 
             case .strikeThrough(let children):
                 result += applying(.strikeThrough, to: inline(children, &notes))
-
-            case .verbatim(let text), .code(let text):
-                result += applying(.code, to: AttributedString(text))
 
             case .superscript(let children):
                 // No portable superscript attribute; mark it so a UI layer can raise it.
@@ -92,6 +101,7 @@ public struct OrgAttributedStringRenderer: Sendable {
 
     // MARK: - Nesting
 
+    #if canImport(Darwin)
     /// Add an intent to every run, keeping intents the children already carry. Assigning
     /// over the whole range instead would flatten `*bold /italic/*` to bold alone.
     private func applying(
@@ -104,6 +114,7 @@ public struct OrgAttributedStringRenderer: Sendable {
         }
         return result
     }
+    #endif
 
     /// Mark runs that carry no role yet. A role is a single slot, so the innermost — the more
     /// specific — wins; org nests two role-bearing markups (`_+both+_`) rarely enough that a

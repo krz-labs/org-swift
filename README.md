@@ -171,3 +171,9 @@ corpus, whose golden outputs come from `orgo` (itself validated against Emacs
 a semantic skeleton and compares them; the current pass/divergence state is
 recorded per case, so a closed gap or a regression both surface as a failing
 test. See [GAPS.md](GAPS.md) for the outstanding backlog.
+
+## Benchmark
+
+`swift run -c release OrgSwiftBenchmark [sections] [iterations]` times
+`OrgRenderer.renderToHTML` on a generated document of `sections` heading sections
+(default 2000, about 176 KB) and prints the best of `iterations` runs.

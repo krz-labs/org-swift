@@ -62,24 +62,53 @@ private func sanitizeReadmeURLString(
     return trimmedURL
 }
 
-// MARK: - Regex Helpers
+// MARK: - Line Scanners
 
+// These run on every line, so they scan by hand rather than through a regex. Each doc comment
+// gives the pattern it implements; the character classes keep Swift Regex's meaning, where an
+// ASCII class matches only an ASCII character, `.` anything but a newline, and `\s` and `\d`
+// `Character.isWhitespace` and `Character.isNumber`.
+
+/// `^#\+([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$`, the keyword lowercased and the value trimmed.
 func orgKeywordDirective(in line: String) -> (keyword: String, value: String)? {
-    guard let match = line.firstMatch(of: /^#\+([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/) else {
-        return nil
-    }
+    guard line.hasPrefix("#+") else { return nil }
+    let rest = line.dropFirst(2)
+    guard let first = rest.first, isASCIILetter(first) else { return nil }
+    let keyword = rest.prefix(while: { isASCIIWordCharacter($0) || $0 == "-" })
+    let afterKeyword = rest[keyword.endIndex...]
+    guard afterKeyword.first == ":" else { return nil }
+    let value = afterKeyword.dropFirst().drop(while: \.isWhitespace)
+    guard !value.contains(where: \.isNewline) else { return nil }
     return (
-        keyword: String(match.1).lowercased(),
-        value: String(match.2).trimmingCharacters(in: .whitespaces)
+        keyword: keyword.lowercased(),
+        value: String(value).trimmingCharacters(in: .whitespaces)
     )
 }
 
+/// `^\s*-{5,}\s*$`
 func isOrgHorizontalRule(_ line: String) -> Bool {
-    matchesRegex(line, pattern: #"^\s*-{5,}\s*$"#)
+    let dashes = line.drop(while: \.isWhitespace).prefix(while: { $0 == "-" })
+    return dashes.count >= 5 && line[dashes.endIndex...].allSatisfy(\.isWhitespace)
 }
 
-func matchesRegex(_ text: String, pattern: String) -> Bool {
-    guard let regex = try? NSRegularExpression(pattern: pattern) else { return false }
-    let range = NSRange(location: 0, length: (text as NSString).length)
-    return regex.firstMatch(in: text, range: range) != nil
+/// What `\s+(.+)$` captures at the start of `text`: the rest of the line after at least one
+/// whitespace character. A run of only whitespace gives up its last character, as the
+/// regex does when it backtracks.
+func textAfterWhitespace(_ text: Substring) -> Substring? {
+    guard let first = text.first, first.isWhitespace else { return nil }
+    let rest = text.drop(while: \.isWhitespace)
+    if rest.isEmpty {
+        guard text.count >= 2, let last = text.last, !last.isNewline else { return nil }
+        return text.suffix(1)
+    }
+    return rest.contains(where: \.isNewline) ? nil : rest
+}
+
+func isASCIILetter(_ c: Character) -> Bool {
+    c.isASCII && c.isLetter
+}
+
+/// `[A-Za-z0-9_]`
+func isASCIIWordCharacter(_ c: Character) -> Bool {
+    c.isASCII && (c.isLetter || c.isNumber || c == "_")
 }

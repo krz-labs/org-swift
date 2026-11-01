@@ -129,10 +129,22 @@ public enum OrgRenderer {
 /// Split an org heading's trailing `:tag1:tag2:` off its title. Tags are the final
 /// whitespace-separated run of colon-delimited words; a heading without them returns its
 /// text unchanged and no tags.
+///
+/// `^(.*?)\s+(:(?:[A-Za-z0-9_@#%]+:)+)$`: tags hold no whitespace, so they are the last
+/// whitespace-separated word, and the lazy title stops where the whitespace before it starts.
 func splitHeadingTags(_ heading: String) -> (title: String, tags: [String]) {
-    guard let match = heading.firstMatch(of: /^(.*?)\s+(:(?:[A-Za-z0-9_@#%]+:)+)$/) else {
+    guard let space = heading.lastIndex(where: \.isWhitespace) else { return (heading, []) }
+    let tagText = heading[heading.index(after: space)...]
+    guard tagText.count >= 3, tagText.first == ":", tagText.last == ":", !tagText.contains("::"),
+          tagText.allSatisfy({ $0 == ":" || isASCIIWordCharacter($0) || "@#%".contains($0) }) else {
         return (heading, [])
     }
-    let tags = String(match.2).split(separator: ":").map(String.init).filter { !$0.isEmpty }
-    return (String(match.1).trimmingCharacters(in: .whitespaces), tags)
+    var titleEnd = space
+    while titleEnd > heading.startIndex, heading[heading.index(before: titleEnd)].isWhitespace {
+        titleEnd = heading.index(before: titleEnd)
+    }
+    let title = heading[..<titleEnd]
+    guard !title.contains(where: \.isNewline) else { return (heading, []) }
+    let tags = tagText.split(separator: ":").map(String.init)
+    return (String(title).trimmingCharacters(in: .whitespaces), tags)
 }

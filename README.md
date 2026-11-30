@@ -71,12 +71,12 @@ options.resolvedLinkURL("ARCHITECTURE.md")   // .../blob/HEAD/ARCHITECTURE.md
 options.resolvedImageURL("docs/logo.png")    // .../raw/HEAD/docs/logo.png
 ```
 
-Both return a plain URL string, not an HTML attribute value — a caller building
-markup escapes where it interpolates.
+Both return a plain URL string, not an HTML attribute value. A caller building
+markup must escape it where it interpolates.
 
 ### Native SwiftUI
 
-`OrgSwiftUI` renders the same parse as views rather than HTML — selectable text,
+`OrgSwiftUI` renders the same parse as views rather than HTML: selectable text,
 Dynamic Type, and VoiceOver, without a `WKWebView`.
 
 ```swift

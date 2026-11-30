@@ -2,15 +2,15 @@
 
 OrgSwift is measured against the [org-conformance](../org-conformance) corpus, whose
 goldens come from orgo (validated against Emacs `ox-html`). The renderer is run in
-orgo-compatible mode — `OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)` —
+orgo-compatible mode (`OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)`)
 so that only real rendering differences remain.
 
-Of the 13 corpus cases, **12 match orgo exactly** — every case except `outofscope`, which is
+Of the 13 corpus cases, **12 match orgo exactly**: every case except `outofscope`, which is
 `scope: out` in the corpus (deliberately unsupported constructs like `#+INCLUDE`, babel, and
 LaTeX; orgo may also differ there, so it is documentation, not a target). The per-case state
 is recorded in the `expectations` map in `Tests/OrgSwiftTests/ConformanceTests.swift`: a case
 that regresses, or `outofscope` starting to match, fails the test and forces the map to be
-updated — that is how this list stays honest.
+updated, which keeps this list accurate.
 
 Two behaviors were made configurable during extraction rather than left hardcoded, because
 they are presentation policy, not parser capability:
@@ -23,12 +23,12 @@ they are presentation policy, not parser capability:
 
 ## Closed
 
-- **`timestamps`** — active/inactive timestamps, times, same-day and multi-day ranges now
+- **`timestamps`** — active/inactive timestamps, times, same-day and multi-day ranges
   render as `<time class="timestamp" datetime>` elements matching orgo; day names and
   repeater/warning cookies are dropped, non-timestamps (`3 < 4`, `[not a stamp]`) stay
   literal.
 - **`footnote`** — references (`[fn:1]`), inline footnotes (`[fn:label:text]`), and
-  reference-style definitions now render as `<sup>` anchors plus a `<section
+  reference-style definitions render as `<sup>` anchors plus a `<section
   class="footnotes">` at the end, numbered in first-reference order. Footnote references
   are collected from paragraphs and headings; a reference inside a list item or table cell
   is not yet collected (it degrades to literal text).
@@ -50,7 +50,7 @@ they are presentation policy, not parser capability:
 - **`elements`** — any unhandled `#+KEYWORD:` line (`#+FILETAGS`, `#+TBLFM`, …) is consumed
   as document metadata instead of leaking into the body, and `[[id:target]]` links render
   as in-page fragment links (`<a href="#target">`).
-- **`lists`** — the list renderer is now recursive: unordered/ordered nesting to any depth,
+- **`lists`** — the list renderer is recursive: unordered/ordered nesting to any depth,
   description lists (`term :: definition` → `<dl>`), and multi-paragraph items (an item's
   paragraphs, separated by blank lines, wrap in `<p>`). A latent link-parser bug that let a
   no-description link swallow a later link's `][` was fixed in passing.

@@ -40,23 +40,22 @@ with placeholder tokens. That worked, but it baked HTML into the parse: any seco
 format would have meant re-deriving the parse rather than reusing it.
 
 With a tree, `OrgAttributedStringRenderer` is roughly 140 lines and shares the parse
-entirely. It is **Foundation-only** — no SwiftUI — so it works server-side, in a CLI,
-anywhere. `OrgSwiftUI` sits on top of it for the inline runs inside each block, and is a
+entirely. It is **Foundation-only** (no SwiftUI), so it works server-side or in a CLI. `OrgSwiftUI` sits on top of it for the inline runs inside each block, and is a
 separate product so callers who want HTML never import SwiftUI.
 
-Three renderers now share one parse, one URL resolver (`OrgURLResolver`) and one footnote
-numbering (`OrgFootnotes`), both `package`-scoped. That sharing is the point: a link that
+Three renderers share one parse, one URL resolver (`OrgURLResolver`) and one footnote
+numbering (`OrgFootnotes`), both `package`-scoped, so a link that
 resolves in HTML resolves natively, and note 1 is note 1 in both.
 
-The types mirror orgo's `model.rs` — `OrgElement`/`OrgObject` against orgo's
+The types mirror orgo's `model.rs`: `OrgElement`/`OrgObject` against orgo's
 `Element`/`Object`, `OrgTableRow.{cells,rule}` against `TableRow::{Cells,Rule}`, the same
 `ListKind`/`Checkbox` vocabulary. That makes future *tree-level* conformance possible: today
 the corpus compares rendered HTML reduced to a skeleton, which is a string-level proxy for
 "do these two agree on structure", and matching trees would let that question be asked
 directly.
 
-Resolution is simpler on a tree, too. Link targets stay typed — `.external`, `.file`, `.id`
-— so repository-relative resolution applies to the `.file` case in the renderer instead of a
+Resolution is simpler on a tree, too. Link targets stay typed (`.external`, `.file`, `.id`),
+so repository-relative resolution applies to the `.file` case in the renderer instead of a
 resolver closure threaded through the parse. An unsafe or unresolvable target degrades to its
 text rather than becoming a bad anchor.
 
@@ -76,15 +75,15 @@ too, forcing the record in its expectations map to be updated. `GAPS.md` carries
 The tree renderer replaced the single-pass one only after it was shown to be equivalent:
 every corpus case, each option combination, identical URL resolution, unsafe-scheme
 rejection, and a 28-construct battery drawn from the old renderer's own test inputs. That
-battery earned its keep — it caught three behaviours the corpus never reaches
+battery caught three behaviours the corpus never reaches
 (`#+CAPTION:`/`#+NAME:` wrapping a non-image block in `<figure class="org-block">`, the
 nested `[[dest][[img]]]` badge form, and bare email autolinks), each of which would otherwise
 have regressed a consumer.
 
 One behaviour changed on purpose. A range whose halves are *inactive* timestamps, `[a]--[b]`,
-is now joined into one range; the old renderer joined active ranges only and left `--` as
+is joined into one range; the old renderer joined active ranges only and left `--` as
 text. orgo applies the `--` rule to both bracket kinds, requiring only that the halves agree
-on activeness, so the new behaviour is the more correct one. It is asserted directly in
+on activeness, so this matches orgo. It is asserted directly in
 `joinsInactiveTimestampRanges`.
 
 ## OrgSwiftUI
@@ -98,17 +97,17 @@ and document-wide, so it cannot happen in a `@ViewBuilder`. Syntax highlighting 
 and must not re-run per layout pass. And SwiftUI re-initialises views freely, so `init` is
 not a safe place either.
 
-Tables are the interesting part: `Grid`/`GridRow` with `.gridColumnAlignment()` set on the
+Tables use `Grid`/`GridRow` with `.gridColumnAlignment()` set on the
 first row and inherited down, wrapped in a horizontal `ScrollView` for phone-width overflow.
 `OrgTable` already carried the rows, the rule position and the per-column alignments.
 
 Syntax highlighting arrives through `OrgCodeStyler`, the native counterpart to
-`CodeHighlighter` — returning `AttributedString` where the other returns HTML. Keeping it a
+`CodeHighlighter`, returning `AttributedString` where the other returns HTML. Keeping it a
 protocol is what lets the package stay dependency-free.
 
 Color follows the same principle. Everything the renderer draws uses a semantic color, so it
-inherits the embedding app's appearance; the one place org carries status rather than prose —
-`TODO`/`DONE` — is configurable through `OrgKeywordStyle` and defaults to semantic too. A
+inherits the embedding app's appearance; the one place org carries status rather than prose
+(`TODO`/`DONE`) is configurable through `OrgKeywordStyle` and defaults to semantic too. A
 package that picks concrete hues puts colors on screen that match nothing around them.
 
 One behaviour deliberately differs from HTML. An image source that will not resolve to an

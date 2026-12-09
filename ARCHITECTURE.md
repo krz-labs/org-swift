@@ -1,14 +1,23 @@
 # Architecture
 
-OrgSwift parses org into an element tree and renders that tree. Parsing happens once; each
-output format is a walk over the result.
+OrgSyntax (the parser shared with OrgCore) parses org into a lossless syntax tree.
+OrgSwift adapts that tree to its rendering model; each output format walks the result.
+`OrgParser.parse` remains the source entry point, and `OrgParser.adapt` accepts an
+already parsed `OrgSyntax.OrgTree`. Sections are flattened in document order.
+Properties, planning, drawers, comments and table formulas remain in the source tree
+and are omitted from the rendering projection. Literal block bodies that contain org
+are parsed with OrgSyntax using the parent document’s settings.
+
+The source facade opts into `OrgSettings.orgSwiftCompatibility` to preserve the original
+renderer’s math delimiters, image badges and bare email links. OrgSyntax’s default editor
+syntax remains unchanged. `adapt` respects the supplied tree’s syntax and settings.
 
 ```
-Sources/OrgSwift/                     standard library; Foundation for AttributedString
+Sources/OrgSwift/                     Foundation and OrgSyntax
   AST/
     OrgDocument.swift                 the element tree
-    OrgParser.swift                   source → OrgDocument      (blocks)
-    OrgInlineParser.swift             text   → [OrgObject]      (inlines)
+    OrgParser.swift                   OrgSyntax tree → OrgDocument (blocks)
+    OrgInlineParser.swift             OrgSyntax nodes → [OrgObject] (inlines)
     OrgHTMLTreeRenderer.swift         OrgDocument → HTML
     OrgAttributedStringRenderer.swift [OrgObject] → AttributedString
     OrgFootnotes.swift                document-wide numbering, shared by renderers
@@ -64,7 +73,7 @@ text rather than becoming a bad anchor.
 Measured against the [org-conformance](../org-conformance) corpus, whose goldens come from
 orgo (itself diffed against Emacs `ox-html`), reduced by the shared skeleton algorithm:
 
-**11 / 12** — every case except `outofscope`, which is `scope: out` in the corpus
+**12 / 13** — every case except `outofscope`, which is `scope: out` in the corpus
 (deliberately unsupported constructs, where orgo itself may differ).
 
 `ConformanceTests` gates this: a regression fails, and `outofscope` starting to match fails
@@ -103,7 +112,7 @@ first row and inherited down, wrapped in a horizontal `ScrollView` for phone-wid
 
 Syntax highlighting arrives through `OrgCodeStyler`, the native counterpart to
 `CodeHighlighter`, returning `AttributedString` where the other returns HTML. Keeping it a
-protocol is what lets the package stay dependency-free.
+protocol keeps syntax highlighting optional.
 
 Color follows the same principle. Everything the renderer draws uses a semantic color, so it
 inherits the embedding app's appearance; the one place org carries status rather than prose

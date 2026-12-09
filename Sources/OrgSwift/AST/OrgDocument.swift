@@ -1,11 +1,7 @@
-// The org element tree — the document model, deliberately mirroring orgo's `model.rs`
-// (`Element`/`Object`, `TableRow::{Cells, Rule}`, `ListKind`, `Checkbox`) so the two can be
-// compared tree-to-tree later, instead of only through rendered HTML.
-//
-// Why a tree at all: the shipped renderer is a single pass from source straight to an HTML
-// string, so every new output format would mean re-deriving the parse. With a tree, parsing
-// happens once and each renderer is a walk — the HTML renderer stays the one the conformance
-// corpus measures, and a native renderer rides on the same proven parse.
+// The output-oriented document model, adapted from OrgSyntax's lossless tree.
+// It mirrors orgo's Element/Object vocabulary so the existing HTML, attributed-string
+// and SwiftUI renderers share one projection. Editor metadata and source ranges remain
+// in the original OrgTree; they are not duplicated in this rendering model.
 
 /// A parsed org document: metadata keywords plus the block elements of the body.
 public struct OrgDocument: Sendable, Equatable {

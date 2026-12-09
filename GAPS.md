@@ -1,6 +1,6 @@
 # Conformance gaps
 
-OrgSwift is measured against the [org-conformance](../org-conformance) corpus, whose
+OrgSwift is measured against the [org-conformance](https://github.com/krz-labs/org-conformance) corpus, whose
 goldens come from orgo (validated against Emacs `ox-html`). The renderer is run in
 orgo-compatible mode (`OrgRenderOptions(metadataHeader: false, headingLevelOffset: 1)`)
 so that only real rendering differences remain.

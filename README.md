@@ -1,12 +1,11 @@
 # OrgSwift
 
-A dependency-free Swift library that renders a practical subset of
+A Swift library that renders a practical subset of
 [org-mode](https://orgmode.org). Two products:
 
 - **`OrgSwift`** — org to sanitized HTML or `AttributedString`. No SwiftUI, WebKit,
-  UIKit, or third-party packages. The HTML path uses only the standard library and
-  builds with the Embedded Swift Wasm SDK (link `-lswiftUnicodeDataTables`);
-  `OrgAttributedStringRenderer` needs Foundation.
+  or UIKit. Parsing uses `OrgSyntax`, the lossless parser shared with OrgCore
+  in [Orgstar](https://github.com/krz-labs/orgstar).
 - **`OrgSwiftUI`** — org to native SwiftUI views, no web view involved.
 
 Originally extracted from the hand-rolled renderer in the Hutch iOS client so it
@@ -34,6 +33,12 @@ inline markup (`*bold*`, `/italic/`, `~code~`, `=verbatim=`, `+strike+`,
 Output is sanitized: only `http`/`https`/`mailto` link schemes and
 `http`/`https` image schemes are allowed; everything else is dropped.
 
+## Requirements
+
+Swift 6.2+, macOS 26+ or iOS 26+. The parser dependency is pinned to a reviewed
+Orgstar revision. SwiftPM resolves Orgstar’s package graph, but OrgSwift links only
+its Foundation-based `OrgSyntax` target. Embedded Swift/Wasm is no longer supported.
+
 ## Usage
 
 ```swift
@@ -41,6 +46,11 @@ import OrgSwift
 
 let html = OrgRenderer.renderToHTML(orgSource)
 ```
+
+When an editor already has an `OrgSyntax.OrgTree`, use `OrgParser.adapt(tree)` to
+produce the `OrgDocument` consumed by `OrgHTMLTreeRenderer`,
+`OrgAttributedStringRenderer`, and `OrgLayoutBuilder`. The original lossless tree
+and its UTF-16 ranges remain intact.
 
 ### Relative links
 
@@ -90,7 +100,7 @@ as they do in HTML. An image whose source will not resolve to an *absolute* URL
 shows its alt text instead: HTML can lean on a document base URL, a view cannot.
 
 Syntax highlighting for `#+begin_src` blocks is the app's to supply, which is what
-keeps this package dependency-free:
+keeps syntax highlighting optional:
 
 ```swift
 struct Highlighter: OrgCodeStyler {
@@ -166,7 +176,7 @@ A conformer returning `nil` for a given block gets the same escaped fallback.
 
 ## Conformance
 
-OrgSwift is tested against the shared [org-conformance](../org-conformance)
+OrgSwift is tested against the shared [org-conformance](https://github.com/krz-labs/org-conformance)
 corpus, whose golden outputs come from `orgo` (itself validated against Emacs
 `ox-html`). `swift test` locates a sibling `../org-conformance` checkout, or set
 `ORG_CONFORMANCE_DIR`. The suite reduces both this renderer's HTML and orgo's to

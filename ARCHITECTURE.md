@@ -1,6 +1,6 @@
 # Architecture
 
-OrgSyntax (the parser shared with OrgCore) parses org into a lossless syntax tree.
+The `OrgSyntax` target in this package parses org into a lossless syntax tree.
 OrgSwift adapts that tree to its rendering model; each output format walks the result.
 `OrgParser.parse` remains the source entry point, and `OrgParser.adapt` accepts an
 already parsed `OrgSyntax.OrgTree`. Sections are flattened in document order.
@@ -13,6 +13,11 @@ renderer’s math delimiters, image badges and bare email links. OrgSyntax’s d
 syntax remains unchanged. `adapt` respects the supplied tree’s syntax and settings.
 
 ```
+Sources/OrgSyntax/                    Foundation; no package dependencies
+  Parser/                            block and inline parsing, settings, incremental edits
+  Syntax/                            lossless tree and UTF-16 source ranges
+  Semantic/                          document metadata and semantic model
+
 Sources/OrgSwift/                     Foundation and OrgSyntax
   AST/
     OrgDocument.swift                 the element tree

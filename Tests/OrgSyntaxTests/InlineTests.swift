@@ -1,0 +1,129 @@
+@testable import OrgSyntax
+import Foundation
+import Testing
+
+/// `kind:text` for each object directly inside the first paragraph.
+func objects(_ text: String) -> [String] {
+    let paragraph = OrgParser.parse(text).root.descendants().first { $0.kind == .paragraph }!
+    return paragraph.children.map { "\($0.kind.rawValue):\($0.text)" }
+}
+
+struct InlineTests {
+    @Test(arguments: [
+        ("*b* /i/ _u_ +s+ =v= ~c~", ["bold:*b*", "italic:/i/", "underline:_u_", "strikeThrough:+s+", "verbatim:=v=", "code:~c~"]),
+        ("a*b* (*c*) \"*d*\"", ["bold:*c*", "bold:*d*"]),
+        ("x *y * z", []),
+        ("*y*z", []),
+        ("*a\nb*", ["bold:*a\nb*"]),
+        ("*a\nb\nc*", []),
+        ("=*not bold*=", ["verbatim:=*not bold*="]),
+        ("[[https://a.b][the *site*]]", ["link:[[https://a.b][the *site*]]"]),
+        ("[[file:x.org]]", ["link:[[file:x.org]]"]),
+        ("<https://a.b/c>", ["link:<https://a.b/c>"]),
+        ("see https://a.b/c.", ["link:https://a.b/c"]),
+        ("<2026-10-04 Sun 10:00-11:30 +1w -2d>", ["timestamp:<2026-10-04 Sun 10:00-11:30 +1w -2d>"]),
+        ("[2026-10-04 Sun]--[2026-10-06 Tue]", ["timestamp:[2026-10-04 Sun]--[2026-10-06 Tue]"]),
+        ("a [fn:1] and [fn::inline [x] note]", ["footnoteReference:[fn:1]", "footnoteReference:[fn::inline [x] note]"]),
+        ("a [1/3] [50%]", ["statisticsCookie:[1/3]", "statisticsCookie:[50%]"]),
+        ("a <<target>> {{{m(x, y)}}}", ["target:<<target>>", "macro:{{{m(x, y)}}}"]),
+        ("\\(x^2\\) and src_sh[:results raw]{echo {a}}", ["latexFragment:\\(x^2\\)", "inlineSourceBlock:src_sh[:results raw]{echo {a}}"]),
+        ("N^2 and e^{i}", ["superscript:^2", "superscript:^{i}"]),
+        ("end\\\\\nnext", ["lineBreak:\\\\"]),
+    ])
+    func recognizes(text: String, expected: [String]) {
+        #expect(objects(text) == expected)
+    }
+
+    @Test func emphasisNests() {
+        let bold = OrgParser.parse("*bold /italic/ x*\n").root.descendants().first { $0.kind == .bold }!
+        #expect(bold.children.map(\.kind) == [.italic])
+        #expect(bold.tokens.first?.kind == .marker)
+    }
+
+    @Test func linkParts() {
+        let link = OrgParser.parse("[[id:abc][desc]]\n").root.descendants().first { $0.kind == .link }!
+        #expect(link.tokens.map(\.kind) == [.marker, .linkPath, .marker, .marker])
+        #expect(link.tokens.first { $0.kind == .linkPath }?.text == "id:abc")
+        #expect(link.children.map(\.kind) == [.linkDescription])
+    }
+
+    /// `org-element-link-parser`: a path may run onto the next line, read with its line break as a space.
+    @Test func linkPathsSpanLines() {
+        let links = OrgParser.parse("[[elisp:(+ 1\n 2)]] and [[a  \n\tb][c]]\n\n[[x\n\ny]]\n").root.descendants().filter { $0.kind == .link }
+        #expect(links.map(\.linkPath) == ["elisp:(+ 1 2)", "a b"])
+        let crlf = OrgParser.parse("[[elisp:(+ 1\r\n 2)]] ok\r\n").root.descendants().filter { $0.kind == .link }
+        #expect(crlf.map(\.linkPath) == ["elisp:(+ 1 2)"])
+    }
+
+    /// `org-link-bracket-re`: a description runs to the first `]]`, brackets in it balanced or not.
+    @Test func linkDescriptionsEndAtFirstDoubleBracket() {
+        let text = "[[a][x]b]] [[a][x [y]] [[a][]x]] [[a][[z]]]\n"
+        let descriptions = OrgParser.parse(text).root.descendants().filter { $0.kind == .linkDescription }.map(\.text)
+        #expect(descriptions == ["x]b", "x [y", "]x", "[z"])
+    }
+
+    @Test func noLinksInsideLinkDescriptions() {
+        let link = OrgParser.parse("[[a][see https://b.c]]\n").root.descendants().first { $0.kind == .link }!
+        #expect(link.descendants().filter { $0.kind == .link }.count == 1)
+    }
+
+    @Test func headingTitlesHoldObjects() {
+        let title = OrgParser.parse("* TODO Read [[https://a.b][it]] [1/2]\n").root.descendants().first { $0.kind == .title }!
+        #expect(title.children.map(\.kind) == [.link, .statisticsCookie])
+    }
+
+    @Test func planningHoldsTimestamps() {
+        let planning = OrgParser.parse("* a\nDEADLINE: <2026-10-04 Sun -2d> SCHEDULED: <2026-10-01 Thu>\n").root
+            .descendants().first { $0.kind == .planning }!
+        #expect(planning.children.map(\.kind) == [.timestamp, .timestamp])
+    }
+
+    @Test func itemsSplitBulletAndCheckbox() {
+        let item = OrgParser.parse("  - [X] done *now*\n    more\n").root.descendants().first { $0.kind == .item }!
+        #expect(item.tokens.map(\.kind) == [.whitespace, .bullet, .whitespace, .checkbox, .whitespace])
+        #expect(item.children.map(\.kind) == [.paragraph])
+        #expect(item.children[0].text == "done *now*\n    more\n")
+    }
+
+    @Test func emptyItem() {
+        let item = OrgParser.parse("-\n").root.descendants().first { $0.kind == .item }!
+        #expect(item.tokens.map(\.kind) == [.bullet, .newline])
+    }
+
+    @Test func tableCells() {
+        let rows = OrgParser.parse("| *a* || b\n|---+---|\n").root.descendants().filter { $0.kind == .tableRow }
+        #expect(rows[0].children.map(\.text) == [" *a* ", "", " b"])
+        #expect(rows[0].children[0].children.map(\.kind) == [.bold])
+        #expect(rows[1].children.isEmpty)
+    }
+
+    @Test func footnoteDefinitionLabelIsNotAReference() {
+        let definition = OrgParser.parse("[fn:1] see [fn:2]\n").root.descendants().first { $0.kind == .footnoteDefinition }!
+        #expect(definition.tokens.first?.text == "[fn:1]")
+        #expect(definition.children.map(\.kind) == [.footnoteReference])
+    }
+
+    static let dollarMath = [
+        "The formula is $r = (q_2 - q_1) / q_1$.", "a $x$ b", "a $x$, b", "($x$)", "a $$x + y$$ b",
+        "a $x$@ b", "a $x$# b", "a $x$^ b", "a $x$` b", "a $x$— b",
+        "a $ x$ b", "a $x $ b", "$5 and $6", "a $x$y b", "a $x$-ray", "a $x$/ b", "a $x$_ b", "a $x$+ b",
+    ]
+
+    @Test func dollarMath() {
+        #expect(objects("The formula is $r = (q_2 - q_1) / q_1$.") == ["latexFragment:$r = (q_2 - q_1) / q_1$"])
+        for text in ["a $ x$ b", "a $x $ b", "$5 and $6", "a $x$-ray"] {
+            #expect(objects(text).isEmpty, "\(text)")
+        }
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["ORG_SYNTAX_SKIP_ORACLE"] == nil))
+    func dollarMathLikeOrgElement() throws {
+        let text = Self.dollarMath.joined(separator: "\n\n") + "\n"
+        let emacs = try EmacsOracle.evaluate(text, """
+            (org-element-map (org-element-parse-buffer) 'paragraph
+              (lambda (p) (mapconcat #'identity (org-element-map p 'latex-fragment (lambda (f) (org-element-property :value f))) "|")))
+            """)
+        let ours = Self.dollarMath.map { objects($0).map { String($0.dropFirst("latexFragment:".count)) }.joined(separator: "|") }
+        #expect(ours == emacs)
+    }
+}

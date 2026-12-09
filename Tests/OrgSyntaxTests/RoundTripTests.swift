@@ -1,0 +1,59 @@
+import Foundation
+import Testing
+@testable import OrgSyntax
+
+/// SplitMix64, so failures reproduce from the seed.
+struct SeededGenerator: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// `ORG_SYNTAX_SEED` when set, else `fallback`, so random tests repeat unless asked to vary.
+func testSeed(_ fallback: UInt64) -> UInt64 {
+    ProcessInfo.processInfo.environment["ORG_SYNTAX_SEED"].flatMap { UInt64($0) } ?? fallback
+}
+
+let fragments = [
+    "* ", "** TODO [#A] title :a:b:", "*** DONE", "#+TODO: NEXT | DONE", "#+begin_src sh", "#+end_src",
+    "#+BEGIN_QUOTE", "#+end_quote", "#+BEGIN: clocktable", "#+END:", ":PROPERTIES:", ":ID: x", ":END:",
+    ":LOGBOOK:", "CLOCK: [2026-10-04 Sun 10:00]", "SCHEDULED: <2026-10-04 Sun>", "- item", "  - nested",
+    "\t+ tab", "1. one", "| a | b |", "|---+---|", "#+TBLFM: $2=$1", "# comment", ": fixed", "-----",
+    "[fn:1] note", "#+NAME: x", "plain text", "é", "😀", "e\u{301}", " ", "\t", "\n", "\n", "\r\n", "\r", "",
+    "*bold*", "/it/ ", "=v=", "~c~", "_u_", "+s+", "*", "/", "=", "[[https://a.b][d *b*]]", "[[x]]", "[[", "]]",
+    "<2026-10-04 Sun 10:00 +1w -2d>", "[2026-10-04]--[2026-10-05]", "<", ">", "[fn:2]", "[fn::in [x]]", "[1/3]",
+    "[50%]", "<<t>>", "{{{m(a)}}}", "\\(x\\)", "a\\\\", "x^2", "^{y}", "src_sh{echo}", "https://e.com.",
+    "<https://e.com>", "| *a* | b |", "||", "- [X] done", "+ [ ] todo", "-",
+    "[cite:@a; @b]", "[cite/t:see @k p. 2;]", "@@html:<b>@@", "call_f(x=1)[:results raw]", "%%(diary-float t 4 2)",
+    "+---+---+", "+-", "- term :: def", "1. [@3] three", "- [@2] [X] x :: y", " :: ", "@", "call_",
+]
+
+func randomDocument(_ rng: inout SeededGenerator) -> String {
+    (0..<Int.random(in: 0...40, using: &rng)).map { _ in
+        fragments.randomElement(using: &rng)! + (Bool.random(using: &rng) ? "\n" : "")
+    }.joined()
+}
+
+func checkLengths(_ node: SyntaxNode) -> Bool {
+    let sum = node.green.children.reduce(0) { $0 + $1.length }
+    return sum == node.green.length && node.children.allSatisfy(checkLengths)
+}
+
+struct RoundTripTests {
+    @Test func fuzzedDocumentsRoundTrip() {
+        var rng = SeededGenerator(state: 20261004)
+        for n in 0..<2_000 {
+            let text = randomDocument(&rng)
+            let tree = OrgParser.parse(text)
+            #expect(tree.root.text == text, "document \(n)")
+            #expect(checkLengths(tree.root), "document \(n)")
+            _ = DocumentModel(tree: tree)
+        }
+    }
+
+}

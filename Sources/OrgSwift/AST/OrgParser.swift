@@ -1,7 +1,7 @@
 import Foundation
 import OrgSyntax
 
-/// Compatibility facade over OrgSyntax, the lossless parser shared with OrgCore.
+/// Compatibility facade over OrgSyntax, this package's lossless parser.
 public enum OrgParser {
     static var renderingSettings: OrgSettings {
         var settings = OrgSettings.default

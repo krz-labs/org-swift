@@ -1,11 +1,11 @@
 # OrgSwift
 
 A Swift library that renders a practical subset of
-[org-mode](https://orgmode.org). Two products:
+[org-mode](https://orgmode.org). Three products:
 
+- **`OrgSyntax`** — a lossless syntax tree, parser and semantic model with UTF-16 source ranges.
 - **`OrgSwift`** — org to sanitized HTML or `AttributedString`. No SwiftUI, WebKit,
-  or UIKit. Parsing uses `OrgSyntax`, the lossless parser shared with OrgCore
-  in [Orgstar](https://github.com/krz-labs/orgstar).
+  or UIKit. Parsing uses the local `OrgSyntax` target.
 - **`OrgSwiftUI`** — org to native SwiftUI views, no web view involved.
 
 Originally extracted from the hand-rolled renderer in the Hutch iOS client so it
@@ -35,11 +35,17 @@ Output is sanitized: only `http`/`https`/`mailto` link schemes and
 
 ## Requirements
 
-Swift 6.2+, macOS 26+ or iOS 26+. The parser dependency is pinned to a reviewed
-Orgstar revision. SwiftPM resolves Orgstar’s package graph, but OrgSwift links only
-its Foundation-based `OrgSyntax` target. Embedded Swift/Wasm is no longer supported.
+Swift 6.2+, macOS 26+ or iOS 26+. All three products are included in this
+repository, with no external package dependencies. Embedded Swift/Wasm is not supported.
 
 ## Usage
+
+```swift
+.package(url: "https://github.com/krz-labs/org-swift.git", from: "0.11.0")
+```
+
+Select `OrgSyntax` for parsing alone, `OrgSwift` for HTML or attributed strings,
+or `OrgSwiftUI` for native views.
 
 ```swift
 import OrgSwift
@@ -173,6 +179,12 @@ let html = OrgRenderer.renderToHTML(orgSource, highlighter: MyHighlighter())
 ```
 
 A conformer returning `nil` for a given block gets the same escaped fallback.
+
+## Parser tests
+
+`swift test` includes the lossless parser, incremental-edit and rendering tests.
+The parser’s reference comparison uses Emacs (`ORG_SYNTAX_EMACS` overrides its path).
+Set `ORG_SYNTAX_SKIP_ORACLE=1` when Emacs is unavailable.
 
 ## Conformance
 

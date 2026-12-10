@@ -30,17 +30,21 @@ public enum RegexCache {
 
     /// `string.range(of: pattern, options: .regularExpression)` with the compiled pattern
     /// cached; `options` are `NSRegularExpression` options on top of that. The returned range
-    /// is valid in `string` itself, not just in an internal copy.
+    /// is valid in `string` itself, not just in an internal copy. A pattern that doesn't
+    /// compile matches nothing.
     public static func range<S: StringProtocol>(of pattern: String, in string: S, options: NSRegularExpression.Options = [], range: NSRange? = nil) -> Range<String.Index>? {
+        guard let regex = compileOrNil(pattern, options: options) else { return nil }
         let text = String(string)
         let ns = text as NSString
         let search = range ?? NSRange(location: 0, length: ns.length)
-        guard let m = compile(pattern, options: options).firstMatch(in: text, range: search) else { return nil }
+        guard let m = regex.firstMatch(in: text, range: search) else { return nil }
         return Range(m.range, in: string)
     }
 
     /// `NSString.range(of: pattern, options: .regularExpression)`, which gives an `NSRange`.
+    /// A pattern that doesn't compile gives `NSNotFound`.
     public static func range(of pattern: String, in string: NSString, options: NSRegularExpression.Options = [], range: NSRange? = nil) -> NSRange {
-        compile(pattern, options: options).rangeOfFirstMatch(in: string as String, range: range ?? NSRange(location: 0, length: string.length))
+        guard let regex = compileOrNil(pattern, options: options) else { return NSRange(location: NSNotFound, length: 0) }
+        return regex.rangeOfFirstMatch(in: string as String, range: range ?? NSRange(location: 0, length: string.length))
     }
 }

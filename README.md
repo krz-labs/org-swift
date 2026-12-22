@@ -201,3 +201,7 @@ test. See [GAPS.md](GAPS.md) for the outstanding backlog.
 `swift run -c release OrgSwiftBenchmark [sections] [iterations]` times
 `OrgRenderer.renderToHTML` on a generated document of `sections` heading sections
 (default 2000, about 176 KB) and prints the best of `iterations` runs.
+
+## License
+
+Copyright (C) 2026 krazy warez. [GPL-3.0-or-later](LICENSE).
